@@ -5,15 +5,19 @@ import {
     MediaDesignPreset,
     PlayerSettings,
     TitleDesignPreset,
+    TitleFontStyle,
 } from '../types/player';
 import {
     BUILTIN_MEDIA_PRESETS,
     BUILTIN_TITLE_PRESETS,
     TAILWIND_ACCENT_COLORS,
     TAILWIND_TEXT_COLORS,
+    TITLE_FONT_OPTIONS,
+    TitleFontOption,
     findMatchingMediaPresetId,
     findMatchingTitlePresetId,
     getActiveTitleColors,
+    getTitleFontConfig,
     getTitleStyleLabel,
     hexToRgba,
 } from '../utils/designPresets';
@@ -21,19 +25,34 @@ import {
 interface DesignPresetsPanelProps {
     settings: PlayerSettings;
     onSelectTitlePreset: (preset: TitleDesignPreset) => void;
+    onUpdateTitleFont: (font: TitleFontStyle) => void;
+    onToggleShowSlideCategory: (enabled: boolean) => void;
     onUpdateActiveTitleColors: (patch: { accentColor?: string; textColor?: string }) => void;
     onResetActiveTitleColors: () => void;
     onSelectMediaPreset: (preset: MediaDesignPreset) => void;
+}
+
+function getCategoryPositionLabel(style: PlayerSettings['titleStyle']): string {
+    switch (style) {
+        case 'accent':
+            return 'oben links';
+        case 'background':
+            return 'unten links';
+        case 'minimal':
+            return 'unten rechts';
+    }
 }
 
 function TitleMiniPreview({
     preset,
     accentColor,
     textColor,
+    fontConfig,
 }: {
     preset: TitleDesignPreset;
     accentColor: string;
     textColor: string;
+    fontConfig: TitleFontOption;
 }) {
     const isBg = preset.titleStyle === 'background';
     const isAccent = preset.titleStyle === 'accent';
@@ -54,8 +73,13 @@ function TitleMiniPreview({
             )}
             <div className="relative z-10 flex flex-col items-center gap-1 max-w-full">
                 <span
-                    className="font-display text-[11px] font-bold leading-none tracking-tight truncate"
-                    style={{ color: textColor }}
+                    className="text-[12px] leading-none truncate"
+                    style={{
+                        color: textColor,
+                        fontFamily: fontConfig.family,
+                        fontWeight: fontConfig.fontWeight,
+                        letterSpacing: fontConfig.letterSpacing,
+                    }}
                 >
                     Sommer
                 </span>
@@ -77,7 +101,19 @@ function TitleMiniPreview({
     );
 }
 
-function MediaMiniPreview({ preset }: { preset: MediaDesignPreset }) {
+function MediaMiniPreview({
+    preset,
+    showSlideCategory,
+    titleStyle,
+    accentColor,
+    textColor,
+}: {
+    preset: MediaDesignPreset;
+    showSlideCategory: boolean;
+    titleStyle: PlayerSettings['titleStyle'];
+    accentColor: string;
+    textColor: string;
+}) {
     const isGallery = preset.mediaFrame === 'gallery';
     const isBlur = preset.portraitMode === 'blur';
 
@@ -121,6 +157,23 @@ function MediaMiniPreview({ preset }: { preset: MediaDesignPreset }) {
                     />
                 </div>
             </div>
+
+            {showSlideCategory && titleStyle === 'accent' && (
+                <div className="absolute top-1.5 left-2 z-20 flex flex-col gap-[2px]" aria-hidden="true">
+                    <span className="w-6 h-[2px] rounded-full" style={{ backgroundColor: textColor, opacity: 0.9 }} />
+                    <span className="w-3.5 h-[1.5px] rounded-full" style={{ backgroundColor: accentColor }} />
+                </div>
+            )}
+            {showSlideCategory && titleStyle === 'background' && (
+                <div className="absolute bottom-1.5 left-2 z-20 flex flex-col gap-[2px]" aria-hidden="true">
+                    <span className="w-6 h-[2px] rounded-full" style={{ backgroundColor: accentColor, opacity: 0.95 }} />
+                </div>
+            )}
+            {showSlideCategory && titleStyle === 'minimal' && (
+                <div className="absolute bottom-1.5 right-2 z-20" aria-hidden="true">
+                    <span className="block w-6 h-[2px] rounded-full" style={{ backgroundColor: textColor, opacity: 0.72 }} />
+                </div>
+            )}
         </div>
     );
 }
@@ -128,6 +181,8 @@ function MediaMiniPreview({ preset }: { preset: MediaDesignPreset }) {
 export function DesignPresetsPanel({
     settings,
     onSelectTitlePreset,
+    onUpdateTitleFont,
+    onToggleShowSlideCategory,
     onUpdateActiveTitleColors,
     onResetActiveTitleColors,
     onSelectMediaPreset,
@@ -146,6 +201,7 @@ export function DesignPresetsPanel({
     const activeMediaPresetName =
         BUILTIN_MEDIA_PRESETS.find((p) => p.id === activeMediaPresetId)?.name ?? 'Angepasst';
 
+    const activeFontConfig = getTitleFontConfig(settings.titleFont);
     const activeColors = getActiveTitleColors(settings);
     const defaultColors = DEFAULT_TITLE_STYLE_COLORS[settings.titleStyle];
     const hasCustomColors =
@@ -187,6 +243,7 @@ export function DesignPresetsPanel({
                                     preset={preset}
                                     accentColor={styleColors.accentColor}
                                     textColor={styleColors.textColor}
+                                    fontConfig={activeFontConfig}
                                 />
                                 <div className="flex items-center justify-between gap-1 min-w-0">
                                     <span className="text-xs font-medium text-[#f4f4f5] truncate">
@@ -203,6 +260,48 @@ export function DesignPresetsPanel({
                             </button>
                         );
                     })}
+                </div>
+
+                {/* Global Title Font Picker */}
+                <div className="pt-3 border-t border-[#2a2a30] flex flex-col gap-2">
+                    <span className="text-xs font-medium text-[#a1a1aa]">Schriftart</span>
+                    <div
+                        className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                        role="radiogroup"
+                        aria-label="Schriftart für Titel und Kategorie"
+                    >
+                        {TITLE_FONT_OPTIONS.map((font) => {
+                            const selected = (settings.titleFont ?? 'modern') === font.id;
+                            return (
+                                <button
+                                    key={font.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    onClick={() => onUpdateTitleFont(font.id)}
+                                    className={`px-2 py-2 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer min-w-0 ${
+                                        selected
+                                            ? 'border-[#f97316] bg-[#231d19] text-[#f4f4f5]'
+                                            : 'border-[#2a2a30] bg-[#141416] text-[#c4c4cc] hover:border-[#3c3c46] hover:text-white'
+                                    }`}
+                                >
+                                    <span
+                                        className="text-base leading-tight"
+                                        style={{
+                                            fontFamily: font.family,
+                                            fontWeight: font.fontWeight,
+                                            letterSpacing: font.letterSpacing,
+                                        }}
+                                    >
+                                        Aa
+                                    </span>
+                                    <span className="text-[11px] truncate max-w-full">
+                                        {font.label}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
                 {/* Tailwind CSS color swatches per active title style */}
@@ -285,6 +384,22 @@ export function DesignPresetsPanel({
                         </div>
                     </div>
                 </div>
+
+                {/* Small category label toggle */}
+                <label className="pt-3 border-t border-[#2a2a30] flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                    <span className="flex flex-col">
+                        <span>Kategorie auf allen Bildern &amp; Videos anzeigen</span>
+                        <span className="text-[11px] text-[#8e8e98]">
+                            Position für „{getTitleStyleLabel(settings.titleStyle)}“: {getCategoryPositionLabel(settings.titleStyle)}
+                        </span>
+                    </span>
+                    <input
+                        type="checkbox"
+                        checked={settings.showSlideCategory}
+                        onChange={(e) => onToggleShowSlideCategory(e.target.checked)}
+                        className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                    />
+                </label>
             </section>
 
             {/* 2. Bilder & Videos */}
@@ -313,7 +428,13 @@ export function DesignPresetsPanel({
                                         : 'border-[#2a2a30] bg-[#141416] hover:border-[#3c3c46]'
                                 }`}
                             >
-                                <MediaMiniPreview preset={preset} />
+                                <MediaMiniPreview
+                                    preset={preset}
+                                    showSlideCategory={settings.showSlideCategory}
+                                    titleStyle={settings.titleStyle}
+                                    accentColor={activeColors.accentColor}
+                                    textColor={activeColors.textColor}
+                                />
                                 <div className="flex items-center justify-between gap-1 min-w-0">
                                     <span className="text-xs font-medium text-[#f4f4f5] truncate">
                                         {preset.name}

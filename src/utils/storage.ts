@@ -8,7 +8,7 @@ import {
     STORAGE_KEY,
     ThemePresetOverride,
 } from '../types/player';
-import { sanitizeMediaFrame, sanitizeTitleStyleColors } from './designPresets';
+import { sanitizeMediaFrame, sanitizeTitleFont, sanitizeTitleStyleColors } from './designPresets';
 import { isValidPresetObject } from './mediaLoader';
 
 const AUTOSAVE_DEFAULT_MIGRATION_KEY = 'beamer_foto_player_autosave_default_v1';
@@ -17,8 +17,13 @@ function mergeSettingsWithDefaults(parsed: Record<string, unknown>): PlayerSetti
     return {
         ...DEFAULT_SETTINGS,
         ...(parsed as Partial<PlayerSettings>),
+        titleFont: sanitizeTitleFont(parsed.titleFont),
         titleStyleColors: sanitizeTitleStyleColors(parsed.titleStyleColors),
         mediaFrame: sanitizeMediaFrame(parsed.mediaFrame),
+        showSlideCategory:
+            typeof parsed.showSlideCategory === 'boolean'
+                ? parsed.showSlideCategory
+                : DEFAULT_SETTINGS.showSlideCategory,
     };
 }
 
@@ -143,6 +148,12 @@ function sanitizeSettingsPatch(raw: unknown): Partial<PlayerSettings> {
     const source = raw as Record<string, unknown>;
     const patch: Record<string, unknown> = {};
     for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof PlayerSettings)[]) {
+        if (key === 'titleFont') {
+            if (typeof source.titleFont === 'string') {
+                patch.titleFont = sanitizeTitleFont(source.titleFont);
+            }
+            continue;
+        }
         if (key === 'titleStyleColors') {
             if (source.titleStyleColors && typeof source.titleStyleColors === 'object') {
                 patch.titleStyleColors = sanitizeTitleStyleColors(source.titleStyleColors);

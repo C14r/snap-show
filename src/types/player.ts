@@ -7,6 +7,7 @@ export type PresenterKeyMode = 'slide' | 'theme';
 export type SlideShuffleMode = 'off' | 'theme' | 'all';
 export type MediaRotation = 0 | 90 | 180 | 270;
 export type MediaFrameStyle = 'none' | 'gallery';
+export type TitleFontStyle = 'modern' | 'serif' | 'condensed' | 'mono';
 
 export interface TitleStyleColorConfig {
     accentColor: string;
@@ -51,9 +52,11 @@ export interface PlayerSettings {
     showLoop: boolean;
     titleEnabled: boolean;
     titleStyle: TitleStyle;
+    titleFont: TitleFontStyle;
     titleStyleColors: TitleStyleColorsMap;
     titleDuration: number;
     titleCount: boolean;
+    showSlideCategory: boolean;
     slideDuration: number;
     transDuration: number;
     transStyle: TransitionStyle;
@@ -171,6 +174,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     showLoop: true,
     titleEnabled: true,
     titleStyle: 'accent',
+    titleFont: 'modern',
     titleStyleColors: {
         accent: { ...DEFAULT_TITLE_STYLE_COLORS.accent },
         background: { ...DEFAULT_TITLE_STYLE_COLORS.background },
@@ -178,6 +182,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     },
     titleDuration: 4,
     titleCount: true,
+    showSlideCategory: false,
     slideDuration: 6,
     transDuration: 0.9,
     transStyle: 'crossfade',

@@ -591,6 +591,10 @@ export function SetupDialog({
                             <DesignPresetsPanel
                                 settings={settings}
                                 onSelectTitlePreset={onSelectTitlePreset}
+                                onUpdateTitleFont={(font) => onUpdateSettings({ titleFont: font })}
+                                onToggleShowSlideCategory={(enabled) =>
+                                    onUpdateSettings({ showSlideCategory: enabled })
+                                }
                                 onUpdateActiveTitleColors={onUpdateActiveTitleColors}
                                 onResetActiveTitleColors={onResetActiveTitleColors}
                                 onSelectMediaPreset={onSelectMediaPreset}

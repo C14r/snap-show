@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MediaRotation, PlayerSettings, SequenceSlide } from '../types/player';
-import { getActiveTitleColors, hexToRgba } from '../utils/designPresets';
+import { getActiveTitleColors, getTitleFontConfig, hexToRgba } from '../utils/designPresets';
 import { cleanFilenameTitle, formatMediaCount } from '../utils/mediaLoader';
 
 interface StageProps {
@@ -209,12 +209,25 @@ export function Stage({
 
         const showCaption =
             settings.captionMode !== 'off' && (item.type === 'image' || item.type === 'video');
+        const showMiniCategory =
+            Boolean(settings.showSlideCategory && item.themeTitle) &&
+            (item.type === 'image' || item.type === 'video');
+        const showBottomCaptionChapter =
+            showCaption && settings.captionMode === 'chapter_filename' && !showMiniCategory;
+        const showCategoryInBottomLeft = showMiniCategory && settings.titleStyle === 'background';
+        const showCategoryInTopLeft = showMiniCategory && settings.titleStyle === 'accent';
+        const showCategoryInBottomRight = showMiniCategory && settings.titleStyle === 'minimal';
         const exifDate =
             settings.showExifDate && item.type === 'image'
                 ? mediaDates[item.slideKey] || item.exifDate || ''
                 : '';
         const showOverlay =
-            (item.type === 'image' || item.type === 'video') && (showCaption || !!exifDate);
+            (item.type === 'image' || item.type === 'video') &&
+            (showCaption || !!exifDate || showCategoryInBottomLeft);
+
+        const titleFontConfig = getTitleFontConfig(settings.titleFont);
+        const titleColors = getActiveTitleColors(settings);
+        const cornerInsetPct = Math.max(0, settings.safeAreaPct);
 
         const cleanedFilename = item.name
             ? cleanFilenameTitle(item.name, settings.captionStripPrefix)
@@ -297,14 +310,23 @@ export function Stage({
                         {(isIntro || isOutro) && (
                             <p
                                 className="text-sm md:text-base font-medium tracking-[0.18em]"
-                                style={{ color: accentColor }}
+                                style={{
+                                    color: accentColor,
+                                    fontFamily: titleFontConfig.family,
+                                }}
                             >
                                 {isIntro ? 'Präsentation' : 'Ende'}
                             </p>
                         )}
                         <h2
-                            className="font-display font-bold tracking-tight leading-[1.06] text-balance"
-                            style={{ fontSize: 'clamp(2.4rem, 6.2vw, 5.6rem)', color: textColor }}
+                            className="leading-[1.06] text-balance"
+                            style={{
+                                fontSize: 'clamp(2.4rem, 6.2vw, 5.6rem)',
+                                color: textColor,
+                                fontFamily: titleFontConfig.family,
+                                fontWeight: titleFontConfig.fontWeight,
+                                letterSpacing: titleFontConfig.letterSpacing,
+                            }}
                         >
                             {item.title}
                         </h2>
@@ -422,10 +444,58 @@ export function Stage({
                         </div>
                     </div>
 
-                    {showOverlay && (cleanedFilename || exifDate) && (
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
+                    {showCategoryInTopLeft && (
+                        <div
+                            className="pointer-events-none absolute top-0 left-0 z-20 pt-8 pb-16 pl-10 pr-24 max-w-[65%]"
+                            style={{
+                                top: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                                left: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                                background:
+                                    'radial-gradient(ellipse at top left, rgba(9,9,11,0.68) 0%, rgba(9,9,11,0.28) 48%, transparent 78%)',
+                            }}
+                        >
+                            <div
+                                className="text-sm md:text-lg leading-tight truncate drop-shadow-sm"
+                                style={{
+                                    color: titleColors.textColor,
+                                    fontFamily: titleFontConfig.family,
+                                    fontWeight: titleFontConfig.fontWeight,
+                                    letterSpacing: titleFontConfig.letterSpacing,
+                                }}
+                            >
+                                {item.themeTitle}
+                            </div>
+                            <div
+                                className="w-8 h-[2px] rounded-full mt-1.5"
+                                style={{ backgroundColor: titleColors.accentColor }}
+                                aria-hidden="true"
+                            />
+                        </div>
+                    )}
+
+                    {showOverlay && (cleanedFilename || exifDate || showCategoryInBottomLeft) && (
+                        <div
+                            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent"
+                            style={{
+                                bottom: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                                left: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                                right: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                            }}
+                        >
                             <div className="text-left max-w-4xl">
-                                {showCaption && settings.captionMode === 'chapter_filename' && (
+                                {showCategoryInBottomLeft && (
+                                    <div
+                                        className="text-sm md:text-base tracking-[0.04em] mb-1 truncate drop-shadow-sm"
+                                        style={{
+                                            color: titleColors.accentColor,
+                                            fontFamily: titleFontConfig.family,
+                                            fontWeight: titleFontConfig.fontWeight,
+                                        }}
+                                    >
+                                        {item.themeTitle}
+                                    </div>
+                                )}
+                                {showBottomCaptionChapter && (
                                     <div className="text-xs md:text-sm font-medium text-[#d4d4dc] tracking-wide mb-0.5">
                                         {item.themeTitle}
                                     </div>
@@ -440,6 +510,30 @@ export function Stage({
                                         {exifDate}
                                     </div>
                                 )}
+                            </div>
+                        </div>
+                    )}
+
+                    {showCategoryInBottomRight && (
+                        <div
+                            className="pointer-events-none absolute bottom-0 right-0 z-20 pb-8 pt-14 pr-10 pl-20 max-w-[55%]"
+                            style={{
+                                bottom: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                                right: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                                background:
+                                    'radial-gradient(ellipse at bottom right, rgba(9,9,11,0.65) 0%, rgba(9,9,11,0.22) 52%, transparent 80%)',
+                            }}
+                        >
+                            <div
+                                className="text-right text-xs md:text-base truncate drop-shadow-sm"
+                                style={{
+                                    color: hexToRgba(titleColors.textColor, 0.88),
+                                    fontFamily: titleFontConfig.family,
+                                    fontWeight: titleFontConfig.fontWeight,
+                                    letterSpacing: titleFontConfig.letterSpacing,
+                                }}
+                            >
+                                {item.themeTitle}
                             </div>
                         </div>
                     )}
@@ -496,10 +590,58 @@ export function Stage({
                     </div>
                 </div>
 
-                {showOverlay && (cleanedFilename || exifDate) && (
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
+                {showCategoryInTopLeft && (
+                    <div
+                        className="pointer-events-none absolute top-0 left-0 z-20 pt-8 pb-16 pl-10 pr-24 max-w-[65%]"
+                        style={{
+                            top: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                            left: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                            background:
+                                'radial-gradient(ellipse at top left, rgba(9,9,11,0.68) 0%, rgba(9,9,11,0.28) 48%, transparent 78%)',
+                        }}
+                    >
+                        <div
+                            className="text-sm md:text-lg leading-tight truncate drop-shadow-sm"
+                            style={{
+                                color: titleColors.textColor,
+                                fontFamily: titleFontConfig.family,
+                                fontWeight: titleFontConfig.fontWeight,
+                                letterSpacing: titleFontConfig.letterSpacing,
+                            }}
+                        >
+                            {item.themeTitle}
+                        </div>
+                        <div
+                            className="w-8 h-[2px] rounded-full mt-1.5"
+                            style={{ backgroundColor: titleColors.accentColor }}
+                            aria-hidden="true"
+                        />
+                    </div>
+                )}
+
+                {showOverlay && (cleanedFilename || exifDate || showCategoryInBottomLeft) && (
+                    <div
+                        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent"
+                        style={{
+                            bottom: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                            left: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                            right: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                        }}
+                    >
                         <div className="text-left max-w-4xl">
-                            {showCaption && settings.captionMode === 'chapter_filename' && (
+                            {showCategoryInBottomLeft && (
+                                <div
+                                    className="text-sm md:text-base tracking-[0.04em] mb-1 truncate drop-shadow-sm"
+                                    style={{
+                                        color: titleColors.accentColor,
+                                        fontFamily: titleFontConfig.family,
+                                        fontWeight: titleFontConfig.fontWeight,
+                                    }}
+                                >
+                                    {item.themeTitle}
+                                </div>
+                            )}
+                            {showBottomCaptionChapter && (
                                 <div className="text-xs md:text-sm font-medium text-[#d4d4dc] tracking-wide mb-0.5">
                                     {item.themeTitle}
                                 </div>
@@ -514,6 +656,30 @@ export function Stage({
                                     {exifDate}
                                 </div>
                             )}
+                        </div>
+                    </div>
+                )}
+
+                {showCategoryInBottomRight && (
+                    <div
+                        className="pointer-events-none absolute bottom-0 right-0 z-20 pb-8 pt-14 pr-10 pl-20 max-w-[55%]"
+                        style={{
+                            bottom: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                            right: cornerInsetPct > 0 ? `${cornerInsetPct}%` : undefined,
+                            background:
+                                'radial-gradient(ellipse at bottom right, rgba(9,9,11,0.65) 0%, rgba(9,9,11,0.22) 52%, transparent 80%)',
+                        }}
+                    >
+                        <div
+                            className="text-right text-xs md:text-base truncate drop-shadow-sm"
+                            style={{
+                                color: hexToRgba(titleColors.textColor, 0.88),
+                                fontFamily: titleFontConfig.family,
+                                fontWeight: titleFontConfig.fontWeight,
+                                letterSpacing: titleFontConfig.letterSpacing,
+                            }}
+                        >
+                            {item.themeTitle}
                         </div>
                     </div>
                 )}

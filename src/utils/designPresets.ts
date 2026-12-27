@@ -4,9 +4,59 @@ import {
     MediaFrameStyle,
     PlayerSettings,
     TitleDesignPreset,
+    TitleFontStyle,
     TitleStyle,
     TitleStyleColorsMap,
 } from '../types/player';
+
+export interface TitleFontOption {
+    id: TitleFontStyle;
+    label: string;
+    family: string;
+    letterSpacing?: string;
+    fontWeight?: number;
+}
+
+export const TITLE_FONT_OPTIONS: TitleFontOption[] = [
+    {
+        id: 'modern',
+        label: 'Modern',
+        family: '"Outfit", "Plus Jakarta Sans", sans-serif',
+        letterSpacing: '-0.02em',
+        fontWeight: 700,
+    },
+    {
+        id: 'serif',
+        label: 'Editorial Serif',
+        family: '"Playfair Display", Georgia, serif',
+        letterSpacing: '-0.01em',
+        fontWeight: 600,
+    },
+    {
+        id: 'condensed',
+        label: 'Schmal',
+        family: '"Oswald", "Plus Jakarta Sans", sans-serif',
+        letterSpacing: '0.02em',
+        fontWeight: 600,
+    },
+    {
+        id: 'mono',
+        label: 'Schreibmaschine',
+        family: '"IBM Plex Mono", ui-monospace, monospace',
+        letterSpacing: '-0.02em',
+        fontWeight: 500,
+    },
+];
+
+const VALID_TITLE_FONTS: ReadonlySet<string> = new Set(['modern', 'serif', 'condensed', 'mono']);
+
+export function sanitizeTitleFont(raw: unknown): TitleFontStyle {
+    return typeof raw === 'string' && VALID_TITLE_FONTS.has(raw) ? (raw as TitleFontStyle) : 'modern';
+}
+
+export function getTitleFontConfig(font: TitleFontStyle | undefined): TitleFontOption {
+    return TITLE_FONT_OPTIONS.find((opt) => opt.id === font) ?? TITLE_FONT_OPTIONS[0];
+}
 
 export interface TailwindColorOption {
     name: string;
