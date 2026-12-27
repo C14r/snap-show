@@ -1,6 +1,7 @@
 import {
     DEFAULT_SETTINGS,
     FOLDER_CONFIG_FILENAME,
+    MediaRotation,
     PRESETS_STORAGE_KEY,
     PlayerSettings,
     PresentationPreset,
@@ -81,12 +82,26 @@ export interface ParsedFolderConfig {
     settings: Partial<PlayerSettings>;
     themeOverrides?: ThemePresetOverride[];
     hiddenMediaKeys?: string[];
+    mediaRotations?: Record<string, MediaRotation>;
 }
 
 function sanitizeHiddenMediaKeys(raw: unknown): string[] | undefined {
     if (!Array.isArray(raw)) return undefined;
     const valid = raw.filter((item): item is string => typeof item === 'string' && item.length > 0);
     return valid.length > 0 ? Array.from(new Set(valid)) : undefined;
+}
+
+function sanitizeMediaRotations(raw: unknown): Record<string, MediaRotation> | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const out: Record<string, MediaRotation> = {};
+    let count = 0;
+    for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+        if (val === 90 || val === 180 || val === 270) {
+            out[key] = val;
+            count += 1;
+        }
+    }
+    return count > 0 ? out : undefined;
 }
 
 function sanitizeSettingsPatch(raw: unknown): Partial<PlayerSettings> {
@@ -128,8 +143,10 @@ export function buildFolderConfigJson(
     settings: PlayerSettings,
     themeOverrides?: ThemePresetOverride[],
     name = 'Ordner-Konfiguration',
-    hiddenMediaKeys?: string[]
+    hiddenMediaKeys?: string[],
+    mediaRotations?: Record<string, MediaRotation>
 ): string {
+    const cleanRotations = sanitizeMediaRotations(mediaRotations);
     const payload = {
         app: 'SnapShow',
         version: 1,
@@ -140,6 +157,7 @@ export function buildFolderConfigJson(
             settings,
             ...(themeOverrides && themeOverrides.length > 0 ? { themeOverrides } : {}),
             ...(hiddenMediaKeys && hiddenMediaKeys.length > 0 ? { hiddenMediaKeys } : {}),
+            ...(cleanRotations ? { mediaRotations: cleanRotations } : {}),
         },
     };
 
@@ -150,9 +168,10 @@ export function exportFolderConfigToJson(
     settings: PlayerSettings,
     themeOverrides?: ThemePresetOverride[],
     name = 'Ordner-Konfiguration',
-    hiddenMediaKeys?: string[]
+    hiddenMediaKeys?: string[],
+    mediaRotations?: Record<string, MediaRotation>
 ): void {
-    const json = buildFolderConfigJson(settings, themeOverrides, name, hiddenMediaKeys);
+    const json = buildFolderConfigJson(settings, themeOverrides, name, hiddenMediaKeys, mediaRotations);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -185,13 +204,14 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
     const settings = sanitizeSettingsPatch(rawSettings);
     const themeOverrides = sanitizeThemeOverrides(candidate.themeOverrides);
     const hiddenMediaKeys = sanitizeHiddenMediaKeys(candidate.hiddenMediaKeys);
+    const mediaRotations = sanitizeMediaRotations(candidate.mediaRotations);
     const name = typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name.trim() : undefined;
 
-    if (Object.keys(settings).length === 0 && !themeOverrides && !hiddenMediaKeys) {
+    if (Object.keys(settings).length === 0 && !themeOverrides && !hiddenMediaKeys && !mediaRotations) {
         throw new Error('Keine gültigen Einstellungen in snapshow.json');
     }
 
-    return { name, settings, themeOverrides, hiddenMediaKeys };
+    return { name, settings, themeOverrides, hiddenMediaKeys, mediaRotations };
 }
 
 export async function importPresetFromFile(file: File): Promise<PresentationPreset> {
@@ -214,5 +234,6 @@ export async function importPresetFromFile(file: File): Promise<PresentationPres
         settings: { ...DEFAULT_SETTINGS, ...sanitizeSettingsPatch(candidate.settings) },
         themeOverrides: sanitizeThemeOverrides(candidate.themeOverrides),
         hiddenMediaKeys: sanitizeHiddenMediaKeys(candidate.hiddenMediaKeys),
+        mediaRotations: sanitizeMediaRotations(candidate.mediaRotations),
     };
 }

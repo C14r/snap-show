@@ -13,6 +13,7 @@ import { useAudioEngine } from './hooks/useAudioEngine';
 import {
     AudioTrack,
     FOLDER_CONFIG_FILENAME,
+    MediaRotation,
     PlayerSettings,
     PresentationPreset,
     SequenceSlide,
@@ -67,6 +68,7 @@ export default function App() {
     const supportsDirectoryPicker = useMemo(() => isDirectoryPickerSupported(), []);
     const [themes, setThemes] = useState<ThemeGroup[]>([]);
     const [hiddenMediaKeys, setHiddenMediaKeys] = useState<string[]>([]);
+    const [mediaRotations, setMediaRotations] = useState<Record<string, MediaRotation>>({});
     const [shuffleSeed, setShuffleSeed] = useState<number>(1);
     const [audioFiles, setAudioFiles] = useState<AudioTrack[]>([]);
 
@@ -237,7 +239,8 @@ export default function App() {
                 settings,
                 overrides,
                 rootFolderName || 'Ordner-Konfiguration',
-                hiddenList
+                hiddenList,
+                mediaRotations
             );
             writeConfigToDirectorySilent(handle, FOLDER_CONFIG_FILENAME, json)
                 .then((ok) => {
@@ -251,7 +254,7 @@ export default function App() {
                 window.clearTimeout(autoSaveTimerRef.current);
             }
         };
-    }, [settings, themes, hiddenMediaKeys, hasWritableFolder, rootFolderName]);
+    }, [settings, themes, hiddenMediaKeys, mediaRotations, hasWritableFolder, rootFolderName]);
 
     // Screen Wake Lock: keep laptop/PC awake during active presentation
     useEffect(() => {
@@ -731,6 +734,7 @@ export default function App() {
             setFolderConfigStatus(null);
             setThemes(parsed.themes);
             setHiddenMediaKeys([]);
+            setMediaRotations({});
             setAudioFiles(parsed.audioFiles);
             setVideoDurations({});
             setMediaDates({});
@@ -763,6 +767,9 @@ export default function App() {
 
                         if (config.hiddenMediaKeys) {
                             setHiddenMediaKeys(config.hiddenMediaKeys);
+                        }
+                        if (config.mediaRotations) {
+                            setMediaRotations(config.mediaRotations);
                         }
 
                         setThemes((prev) => {
@@ -1026,6 +1033,34 @@ export default function App() {
         showToast('Folien-Reihenfolge neu gemischt');
     }, [showToast]);
 
+    const handleRotateMediaKey = useCallback(
+        (slideKey: string, delta: 90 | -90 = 90) => {
+            setMediaRotations((prev) => {
+                const current = prev[slideKey] ?? 0;
+                const nextVal = (((current + delta) % 360) + 360) % 360 as MediaRotation;
+                const next = { ...prev };
+                if (nextVal === 0) {
+                    delete next[slideKey];
+                } else {
+                    next[slideKey] = nextVal;
+                }
+                showToast(nextVal === 0 ? 'Ausrichtung: Normal (0°)' : `Gedreht: ${nextVal}°`);
+                return next;
+            });
+        },
+        [showToast]
+    );
+
+    const handleRotateCurrentSlide = useCallback(
+        (delta: 90 | -90 = 90) => {
+            const active = sequenceRef.current[currentIndexRef.current];
+            if (!active || (active.type !== 'image' && active.type !== 'video')) return;
+            handleRotateMediaKey(active.slideKey, delta);
+            showControlsTemporarily();
+        },
+        [handleRotateMediaKey, showControlsTemporarily]
+    );
+
     const handleStartOrApply = useCallback(
         (mode: 'start' | 'apply' | 'restart') => {
             const nextSeed =
@@ -1126,6 +1161,10 @@ export default function App() {
                     includeThemes && hiddenMediaKeysRef.current.length > 0
                         ? [...hiddenMediaKeysRef.current]
                         : undefined,
+                mediaRotations:
+                    includeThemes && Object.keys(mediaRotations).length > 0
+                        ? { ...mediaRotations }
+                        : undefined,
             };
 
             setPresets((prev) => {
@@ -1135,7 +1174,7 @@ export default function App() {
             });
             showToast(`Preset „${name}“ gespeichert`);
         },
-        [showToast, themes]
+        [mediaRotations, showToast, themes]
     );
 
     const handleLoadPreset = useCallback(
@@ -1146,6 +1185,12 @@ export default function App() {
 
             if (preset.themeOverrides && themes.length > 0) {
                 setThemes((prev) => applyThemeOverrides(prev, preset.themeOverrides));
+            }
+            if (preset.hiddenMediaKeys) {
+                setHiddenMediaKeys(preset.hiddenMediaKeys);
+            }
+            if (preset.mediaRotations) {
+                setMediaRotations(preset.mediaRotations);
             }
 
             showToast(`Preset „${preset.name}“ geladen`);
@@ -1173,11 +1218,19 @@ export default function App() {
                 savedAt: new Date().toISOString(),
                 settings: { ...settingsRef.current },
                 themeOverrides: includeThemes ? extractThemeOverrides(themes) : undefined,
+                hiddenMediaKeys:
+                    includeThemes && hiddenMediaKeysRef.current.length > 0
+                        ? [...hiddenMediaKeysRef.current]
+                        : undefined,
+                mediaRotations:
+                    includeThemes && Object.keys(mediaRotations).length > 0
+                        ? { ...mediaRotations }
+                        : undefined,
             };
             exportPresetToJson(preset);
             showToast('Preset als JSON exportiert');
         },
-        [showToast, themes]
+        [mediaRotations, showToast, themes]
     );
 
     const handleExportFolderConfig = useCallback(
@@ -1187,6 +1240,10 @@ export default function App() {
                 includeThemes && hiddenMediaKeysRef.current.length > 0
                     ? hiddenMediaKeysRef.current
                     : undefined;
+            const rotations =
+                includeThemes && Object.keys(mediaRotations).length > 0
+                    ? mediaRotations
+                    : undefined;
             const dirHandle = directoryHandleRef.current;
 
             if (dirHandle) {
@@ -1195,7 +1252,8 @@ export default function App() {
                         { ...settingsRef.current },
                         overrides,
                         rootFolderName || 'Ordner-Konfiguration',
-                        hiddenList
+                        hiddenList,
+                        rotations
                     );
                     await writeConfigToDirectory(dirHandle, FOLDER_CONFIG_FILENAME, json);
                     setFolderConfigStatus('saved');
@@ -1214,11 +1272,12 @@ export default function App() {
                 { ...settingsRef.current },
                 overrides,
                 rootFolderName || 'Ordner-Konfiguration',
-                hiddenList
+                hiddenList,
+                rotations
             );
             showToast('snapshow.json heruntergeladen');
         },
-        [rootFolderName, showToast, themes]
+        [mediaRotations, rootFolderName, showToast, themes]
     );
 
     const handleImportPresetFile = useCallback(
@@ -1243,6 +1302,9 @@ export default function App() {
                 }
                 if (imported.hiddenMediaKeys) {
                     setHiddenMediaKeys(imported.hiddenMediaKeys);
+                }
+                if (imported.mediaRotations) {
+                    setMediaRotations(imported.mediaRotations);
                 }
 
                 showToast(`Preset „${imported.name}“ importiert`);
@@ -1353,6 +1415,11 @@ export default function App() {
                     e.preventDefault();
                     handleJumpToTheme(-1);
                     break;
+                case 'r':
+                case 'R':
+                    e.preventDefault();
+                    handleRotateCurrentSlide(e.shiftKey ? -90 : 90);
+                    break;
                 case 'f':
                 case 'F':
                     e.preventDefault();
@@ -1375,6 +1442,7 @@ export default function App() {
         handleJumpToTheme,
         handleNextSlide,
         handlePrevSlide,
+        handleRotateCurrentSlide,
         handleSkipTrack,
         openOverview,
         openSetup,
@@ -1394,6 +1462,7 @@ export default function App() {
                 upcomingSlides={upcomingSlides}
                 settings={settings}
                 mediaDates={mediaDates}
+                mediaRotations={mediaRotations}
                 isPlaying={isPlaying}
                 isStandby={isStandby}
                 isMuted={isMuted}
@@ -1444,6 +1513,7 @@ export default function App() {
                 onNext={handleNextSlide}
                 onNextTheme={() => handleJumpToTheme(1)}
                 onSkipTrack={handleSkipTrack}
+                onRotateCurrentSlide={() => handleRotateCurrentSlide(90)}
                 onHideCurrentSlide={handleHideCurrentSlide}
                 onToggleMute={toggleMute}
                 onToggleBlackout={toggleBlackout}
@@ -1458,6 +1528,7 @@ export default function App() {
                 sequence={sequence}
                 currentIndex={currentIndex}
                 videoDurations={videoDurations}
+                mediaRotations={mediaRotations}
                 captionStripPrefix={settings.captionStripPrefix}
                 onSelectSlide={(idx) => {
                     const resumePlaying = wasPlayingBeforeOverviewRef.current && !isBlackoutRef.current;
@@ -1468,6 +1539,7 @@ export default function App() {
                     goToSlide(idx, undefined, resumePlaying);
                     showControlsTemporarily();
                 }}
+                onRotateMediaKey={(slideKey) => handleRotateMediaKey(slideKey, 90)}
                 onClose={() => closeOverview(true)}
             />
 

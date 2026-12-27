@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { PlayerSettings, SequenceSlide } from '../types/player';
+import { MediaRotation, PlayerSettings, SequenceSlide } from '../types/player';
 import { cleanFilenameTitle, formatMediaCount } from '../utils/mediaLoader';
 
 interface StageProps {
@@ -8,6 +8,7 @@ interface StageProps {
     upcomingSlides: SequenceSlide[];
     settings: PlayerSettings;
     mediaDates: Record<string, string>;
+    mediaRotations: Record<string, MediaRotation>;
     isPlaying: boolean;
     isStandby: boolean;
     isMuted: boolean;
@@ -33,6 +34,7 @@ export function Stage({
     upcomingSlides,
     settings,
     mediaDates,
+    mediaRotations,
     isPlaying,
     isStandby,
     isMuted,
@@ -49,7 +51,12 @@ export function Stage({
     const [slotB, setSlotB] = useState<LayerState | null>(null);
     const [activeSlot, setActiveSlot] = useState<'a' | 'b'>('a');
     const [exitingSlot, setExitingSlot] = useState<'a' | 'b' | null>(null);
+    const [stageSize, setStageSize] = useState<{ width: number; height: number }>(() => ({
+        width: typeof window !== 'undefined' ? window.innerWidth : 1920,
+        height: typeof window !== 'undefined' ? window.innerHeight : 1080,
+    }));
 
+    const stageRef = useRef<HTMLElement | null>(null);
     const lastNonceRef = useRef<number>(-1);
     const kenBurnsToggleRef = useRef<boolean>(true);
     const activeSlotRef = useRef<'a' | 'b'>('a');
@@ -64,6 +71,19 @@ export function Stage({
     const onVideoErrorRef = useRef(onVideoError);
     const isPlayingRef = useRef(isPlaying);
     const maxDurationRef = useRef(settings.videoMaxDuration);
+
+    useEffect(() => {
+        const el = stageRef.current;
+        if (!el || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver((entries) => {
+            const rect = entries[0]?.contentRect;
+            if (rect && rect.width > 0 && rect.height > 0) {
+                setStageSize({ width: rect.width, height: rect.height });
+            }
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         return () => {
@@ -208,6 +228,31 @@ export function Stage({
             ? { inset: safeAreaInset }
             : undefined;
 
+        const rotation: MediaRotation = mediaRotations[item.slideKey] ?? 0;
+        const isQuarterTurn = rotation === 90 || rotation === 270;
+        const innerFactor = Math.max(0.5, 1 - (2 * settings.safeAreaPct) / 100);
+        const innerW = stageSize.width * innerFactor;
+        const innerH = stageSize.height * innerFactor;
+        const rotationWrapperStyle: React.CSSProperties = isQuarterTurn
+            ? {
+                  width: `${innerH}px`,
+                  height: `${innerW}px`,
+                  transform: `rotate(${rotation}deg)`,
+                  flexShrink: 0,
+              }
+            : rotation === 180
+                ? {
+                      width: '100%',
+                      height: '100%',
+                      transform: 'rotate(180deg)',
+                  }
+                : {
+                      width: '100%',
+                      height: '100%',
+                  };
+        const blurRotationStyle =
+            rotation !== 0 ? { transform: `rotate(${rotation}deg) scale(1.18)` } : undefined;
+
         if (item.type === 'intro' || item.type === 'title' || item.type === 'outro') {
             const isIntro = item.type === 'intro';
             const isOutro = item.type === 'outro';
@@ -276,21 +321,26 @@ export function Stage({
                             muted
                             playsInline
                             aria-hidden="true"
-                            className="absolute -inset-10 w-[calc(100%+80px)] h-[calc(100%+80px)] object-cover blur-[36px] brightness-[0.38] saturate-115 scale-108 pointer-events-none"
+                            style={blurRotationStyle}
+                            className="absolute -inset-10 w-[calc(100%+80px)] h-[calc(100%+80px)] object-cover blur-[36px] brightness-[0.38] saturate-115 scale-108 pointer-events-none transition-transform duration-300"
                         />
                     )}
                     <div
                         className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden"
                         style={safeAreaFrameStyle}
                     >
-                        <video
-                            ref={isCurrentActive ? videoElRef : undefined}
-                            src={item.url}
-                            preload="auto"
-                            playsInline
-                            muted={isMuted || settings.videoAudioMode === 'mute'}
-                            style={mediaFilterStyle}
-                            className="w-full h-full object-contain block"
+                        <div
+                            className="flex items-center justify-center transition-transform duration-300 ease-out"
+                            style={rotationWrapperStyle}
+                        >
+                            <video
+                                ref={isCurrentActive ? videoElRef : undefined}
+                                src={item.url}
+                                preload="auto"
+                                playsInline
+                                muted={isMuted || settings.videoAudioMode === 'mute'}
+                                style={mediaFilterStyle}
+                                className="w-full h-full object-contain block"
                             onTimeUpdate={(e) => {
                                 if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
                                 const v = e.currentTarget;
@@ -325,8 +375,9 @@ export function Stage({
                                         onAdvanceRef.current();
                                     }
                                 }
-                            }}
-                        />
+                                }}
+                            />
+                        </div>
                     </div>
 
                     {showOverlay && (cleanedFilename || exifDate) && (
@@ -359,8 +410,11 @@ export function Stage({
             <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-[#09090b]">
                 {useBlur && item.url && (
                     <div
-                        className="absolute -inset-10 bg-cover bg-center blur-[36px] brightness-[0.38] saturate-115 scale-108"
-                        style={{ backgroundImage: `url("${item.url}")` }}
+                        className="absolute -inset-10 bg-cover bg-center blur-[36px] brightness-[0.38] saturate-115 scale-108 transition-transform duration-300"
+                        style={{
+                            backgroundImage: `url("${item.url}")`,
+                            ...blurRotationStyle,
+                        }}
                         aria-hidden="true"
                     />
                 )}
@@ -368,16 +422,21 @@ export function Stage({
                     className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden"
                     style={safeAreaFrameStyle}
                 >
-                    {item.url && (
-                        <img
-                            src={item.url}
-                            alt={cleanedFilename || item.name || 'Foto'}
-                            referrerPolicy="no-referrer"
-                            style={mediaFilterStyle}
-                            className="slide-img w-full h-full object-contain block origin-center will-change-transform"
-                            draggable={false}
-                        />
-                    )}
+                    <div
+                        className="flex items-center justify-center transition-transform duration-300 ease-out"
+                        style={rotationWrapperStyle}
+                    >
+                        {item.url && (
+                            <img
+                                src={item.url}
+                                alt={cleanedFilename || item.name || 'Foto'}
+                                referrerPolicy="no-referrer"
+                                style={mediaFilterStyle}
+                                className="slide-img w-full h-full object-contain block origin-center will-change-transform"
+                                draggable={false}
+                            />
+                        )}
+                    </div>
                 </div>
 
                 {showOverlay && (cleanedFilename || exifDate) && (
@@ -454,6 +513,7 @@ export function Stage({
 
     return (
         <main
+            ref={stageRef}
             onClick={handleStageClick}
             onDoubleClick={handleStageDoubleClick}
             className={stageClasses}

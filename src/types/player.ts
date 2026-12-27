@@ -5,6 +5,7 @@ export type VideoAudioMode = 'duck' | 'pause' | 'mute';
 export type CaptionMode = 'off' | 'filename' | 'chapter_filename';
 export type PresenterKeyMode = 'slide' | 'theme';
 export type SlideShuffleMode = 'off' | 'theme' | 'all';
+export type MediaRotation = 0 | 90 | 180 | 270;
 
 export interface PlayerSettings {
     stripPrefix: boolean;
@@ -104,6 +105,7 @@ export interface PresentationPreset {
     settings: PlayerSettings;
     themeOverrides?: ThemePresetOverride[];
     hiddenMediaKeys?: string[];
+    mediaRotations?: Record<string, MediaRotation>;
 }
 
 export const STORAGE_KEY = 'beamer_foto_player_settings_v3';

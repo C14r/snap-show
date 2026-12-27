@@ -1,4 +1,5 @@
 import {
+    ArrowClockwise,
     CaretLeft,
     CaretRight,
     CornersIn,
@@ -35,6 +36,7 @@ interface ControlBarProps {
     onNext: () => void;
     onNextTheme: () => void;
     onSkipTrack: () => void;
+    onRotateCurrentSlide: () => void;
     onHideCurrentSlide: () => void;
     onToggleMute: () => void;
     onToggleBlackout: () => void;
@@ -62,6 +64,7 @@ export function ControlBar({
     onNext,
     onNextTheme,
     onSkipTrack,
+    onRotateCurrentSlide,
     onHideCurrentSlide,
     onToggleMute,
     onToggleBlackout,
@@ -203,15 +206,26 @@ export function ControlBar({
                 {/* Utility controls */}
                 <div className="flex items-center gap-0.5 shrink-0">
                     {canHideCurrent && (
-                        <button
-                            type="button"
-                            onClick={onHideCurrentSlide}
-                            title="Aktuelles Medium ausblenden (H)"
-                            aria-label="Aktuelles Medium ausblenden"
-                            className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-[#f87171] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
-                        >
-                            <Prohibit size={18} weight="duotone" />
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={onRotateCurrentSlide}
+                                title="Um 90° drehen (R / Shift+R)"
+                                aria-label="Aktuelles Medium um 90 Grad drehen"
+                                className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-[#fb923c] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
+                            >
+                                <ArrowClockwise size={18} weight="duotone" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={onHideCurrentSlide}
+                                title="Aktuelles Medium ausblenden (H)"
+                                aria-label="Aktuelles Medium ausblenden"
+                                className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-[#f87171] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
+                            >
+                                <Prohibit size={18} weight="duotone" />
+                            </button>
+                        </>
                     )}
                     <button
                         type="button"

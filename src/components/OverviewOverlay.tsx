@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { FilmStrip, Flag, Sparkle, Stack, X } from '@phosphor-icons/react';
-import { SequenceSlide } from '../types/player';
+import { ArrowClockwise, FilmStrip, Flag, Sparkle, Stack, X } from '@phosphor-icons/react';
+import { MediaRotation, SequenceSlide } from '../types/player';
 import { cleanFilenameTitle } from '../utils/mediaLoader';
 
 interface OverviewOverlayProps {
@@ -8,8 +8,10 @@ interface OverviewOverlayProps {
     sequence: SequenceSlide[];
     currentIndex: number;
     videoDurations: Record<string, number>;
+    mediaRotations: Record<string, MediaRotation>;
     captionStripPrefix: boolean;
     onSelectSlide: (index: number) => void;
+    onRotateMediaKey: (slideKey: string) => void;
     onClose: () => void;
 }
 
@@ -26,8 +28,10 @@ export function OverviewOverlay({
     sequence,
     currentIndex,
     videoDurations,
+    mediaRotations,
     captionStripPrefix,
     onSelectSlide,
+    onRotateMediaKey,
     onClose,
 }: OverviewOverlayProps) {
     const [selectedChapterId, setSelectedChapterId] = useState<string>('__all__');
@@ -138,13 +142,30 @@ export function OverviewOverlay({
                                 ? formatShortDuration(videoDurations[slide.slideKey] ?? slide.durationSec)
                                 : '';
 
+                        const rotation = mediaRotations[slide.slideKey] ?? 0;
+                        const isQuarterTurn = rotation === 90 || rotation === 270;
+                        const thumbStyle =
+                            rotation !== 0
+                                ? {
+                                      transform: `rotate(${rotation}deg)${isQuarterTurn ? ' scale(1.78)' : ''}`,
+                                  }
+                                : undefined;
+
                         return (
-                            <button
+                            <div
                                 key={`${slide.slideKey}-${index}`}
-                                type="button"
+                                role="button"
+                                tabIndex={0}
                                 onClick={() => {
                                     onSelectSlide(index);
                                     onClose();
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        onSelectSlide(index);
+                                        onClose();
+                                    }
                                 }}
                                 className={`group relative aspect-video rounded-xl overflow-hidden text-left border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#f97316] ${
                                     isActive
@@ -158,7 +179,8 @@ export function OverviewOverlay({
                                         alt={slide.name || 'Foto'}
                                         loading="lazy"
                                         referrerPolicy="no-referrer"
-                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                        style={thumbStyle}
+                                        className="w-full h-full object-cover transition-transform duration-300"
                                     />
                                 ) : slide.type === 'video' ? (
                                     <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-[#19191f] px-3 text-center">
@@ -208,12 +230,27 @@ export function OverviewOverlay({
                                     </div>
                                 )}
 
+                                {(slide.type === 'image' || slide.type === 'video') && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onRotateMediaKey(slide.slideKey);
+                                        }}
+                                        title="Um 90° drehen"
+                                        aria-label={`${slide.name || 'Medium'} um 90 Grad drehen`}
+                                        className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/70 hover:bg-[#f97316] text-white hover:text-[#09090b] inline-flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                                    >
+                                        <ArrowClockwise size={14} weight="duotone" />
+                                    </button>
+                                )}
+
                                 {isActive && (
                                     <div className="absolute top-1.5 left-1.5 bg-[#f97316] text-[#09090b] text-[10px] font-bold px-1.5 py-0.5 rounded">
                                         Aktiv
                                     </div>
                                 )}
-                            </button>
+                            </div>
                         );
                     })}
                 </div>
