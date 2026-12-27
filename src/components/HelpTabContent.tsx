@@ -1,6 +1,6 @@
 export function HelpTabContent() {
     const shortcuts = [
-        { key: 'Leertaste', action: 'Wiedergabe starten oder pausieren (beendet auch Blackout)' },
+        { key: 'Leertaste', action: 'Wiedergabe starten oder pausieren (beendet auch Blackout & Einlass-Modus)' },
         { key: '← / →', action: 'Vorheriges oder nächstes Bild bzw. Video' },
         { key: 'N / P', action: 'Immer zum nächsten oder vorherigen Kapitel springen' },
         {
@@ -22,7 +22,7 @@ export function HelpTabContent() {
         {
             label: 'Bilder',
             exts: 'JPG, JPEG, PNG, WebP, GIF, BMP, AVIF',
-            note: 'Hochkantfotos können wahlweise vor weichgezeichnetem Hintergrund erscheinen.',
+            note: 'EXIF-Aufnahmedatum wird lokal zum Einblenden und chronologischen Sortieren ausgelesen.',
         },
         {
             label: 'Videos',
@@ -60,7 +60,7 @@ export function HelpTabContent() {
                         Ordnerstruktur &amp; unterstützte Formate
                     </h3>
                     <p className="text-sm text-[#a1a1aa] mt-1">
-                        Unterordner der ersten Ebene werden automatisch als Kapitel erkannt und natürlich auf Deutsch sortiert (1, 2, 10).
+                        Unterordner der ersten Ebene werden automatisch als Kapitel erkannt und auf Wunsch nach Dateiname (1, 2, 10) oder EXIF-Aufnahmedatum sortiert. Der Ordnername wird automatisch als Haupttitel übernommen.
                     </p>
                 </div>
 
@@ -71,7 +71,7 @@ export function HelpTabContent() {
                         <div className="pl-4 text-[#d4d4dc]">02_Strand/ <span className="text-[#7c7c86] font-sans text-xs">→ Kapitel „Strand“</span></div>
                         <div className="pl-4 text-[#d4d4dc]">03_Highlights/ <span className="text-[#7c7c86] font-sans text-xs">→ Kapitel „Highlights“</span></div>
                         <div className="pl-4 text-[#a1a1aa]">musik/ <span className="text-[#7c7c86] font-sans text-xs">→ Hintergrund-Playlist</span></div>
-                        <div className="pl-4 text-[#fb923c]">snapshow.json <span className="text-[#7c7c86] font-sans text-xs">→ Optionale Einstellungen (automatisch)</span></div>
+                        <div className="pl-4 text-[#fb923c]">snapshow.json <span className="text-[#7c7c86] font-sans text-xs">→ Optionale Einstellungen (Auto-Save)</span></div>
                     </div>
 
                     <div className="divide-y divide-[#2a2a30]">
@@ -88,11 +88,32 @@ export function HelpTabContent() {
                 </div>
 
                 <p className="text-xs text-[#8e8e98] leading-relaxed">
-                    Dateien direkt im Hauptordner landen gesammelt im Kapitel „Allgemein“. Du kannst auch mehrere Themenordner gleichzeitig per Drag-and-Drop in das Fenster ziehen. In Chrome und Edge lässt sich <span className="font-mono text-[#c4c4cc]">snapshow.json</span> über „Mit Schreibzugriff“ direkt im Ordner aktualisieren.
+                    Dateien direkt im Hauptordner landen gesammelt im Kapitel „Allgemein“. Du kannst auch mehrere Themenordner gleichzeitig per Drag-and-Drop in das Fenster ziehen. In Chrome und Edge lässt sich <span className="font-mono text-[#c4c4cc]">snapshow.json</span> über „Mit Schreibzugriff“ direkt im Ordner aktualisieren (Auto-Save ist standardmäßig aktiv).
                 </p>
             </section>
 
-            {/* 2. Tastenkürzel & Funk-Presenter */}
+            {/* 2. Design-Presets & Typografie */}
+            <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3">
+                <h3 className="text-[0.98rem] font-semibold text-[#f4f4f5]">
+                    Design-Presets &amp; Darstellung
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-[#c8c8d0]">
+                    <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg p-3.5">
+                        <div className="font-semibold text-[#f4f4f5]">Titel &amp; Kapitel</div>
+                        <p className="text-xs text-[#9c9ca6] mt-1 leading-relaxed">
+                            Drei Vorlagen (<strong>Kino-Akzent</strong>, <strong>Fotohintergrund</strong>, <strong>Minimalistisch</strong>) mit wählbarer Tailwind-Akzent- und Textfarbe je Stil, 4 Schriftarten (Modern, Editorial Serif, Schmal, Schreibmaschine) sowie optionaler kleiner Kategorie-Einblendung auf allen Bildern und Videos (Position passend zum Stil).
+                        </p>
+                    </div>
+                    <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg p-3.5">
+                        <div className="font-semibold text-[#f4f4f5]">Bilder &amp; Videos</div>
+                        <p className="text-xs text-[#9c9ca6] mt-1 leading-relaxed">
+                            Frei kombinierbar mit drei Medien-Looks: <strong>Kino-Blur</strong> (weicher Ambient-Hintergrund &amp; Zoom), <strong>Schwarz pur</strong> (tiefschwarz &amp; ruhig) und <strong>Galerie-Rahmen</strong> (helles Passepartout, kompatibel mit 90°-Drehung und Safe Area).
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            {/* 3. Tastenkürzel & Funk-Presenter */}
             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                 <div>
                     <h3 className="text-[0.98rem] font-semibold text-[#f4f4f5]">
@@ -118,7 +139,7 @@ export function HelpTabContent() {
                 </div>
             </section>
 
-            {/* 3. Beamer-Tipps, Audio-Ducking & Ablauf */}
+            {/* 4. Beamer-Tipps, Audio-Ducking & Ablauf */}
             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                 <h3 className="text-[0.98rem] font-semibold text-[#f4f4f5]">
                     Beamer-Tipps, Audio-Ducking &amp; Ablauf
@@ -147,7 +168,7 @@ export function HelpTabContent() {
                     </div>
                     <div className="py-2.5 pb-0">
                         <span className="font-semibold text-[#f4f4f5]">Datenschutz &amp; Presets: </span>
-                        Sämtliche Fotos, Videos, EXIF-Daten und Musikdateien werden ausschließlich lokal in deinem Browser verarbeitet und nirgendwo hochgeladen. Mit <span className="font-mono text-xs text-[#e4e4e7]">snapshow.json</span> speicherst du Einstellungen, Kapitel-Titel, Drehungen und ausgeblendete Medien direkt im Präsentationsordner (in Chrome/Edge optional per Auto-Save).
+                        Sämtliche Fotos, Videos, EXIF-Daten und Musikdateien werden ausschließlich lokal auf deinem Gerät verarbeitet und nirgendwo hochgeladen. Mit <span className="font-mono text-xs text-[#e4e4e7]">snapshow.json</span> speicherst du Einstellungen, Design-Farben, Schriftart, Sortierung, Kapitel-Titel, Drehungen und ausgeblendete Medien direkt im Präsentationsordner.
                     </div>
                 </div>
             </section>

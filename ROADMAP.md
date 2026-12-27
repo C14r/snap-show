@@ -4,16 +4,18 @@ Geplante und mögliche Weiterentwicklungen für **SnapShow**.
 
 ## Bereits in v1.0.0 umgesetzt
 
-- [x] **PWA / Offline-Installation**: Installierbare App mit Service Worker, Icons und In-App-Installationshinweis.
-- [x] **Ordner-Konfiguration (`snapshow.json`)**: Automatisches Einlesen, Export, direktes Zurückspeichern und optionales Auto-Save (Chrome/Edge) sowie Wiederöffnen des letzten Ordners via IndexedDB.
-- [x] **EXIF-Aufnahmedatum**: Schnelles lokales Auslesen des JPEG-Aufnahmedatums aus den ersten 64 KB.
+- [x] **PWA / Offline-Installation**: Installierbare App mit Service Worker, Icons, erweitertem Font-Cache und In-App-Installationshinweis.
+- [x] **Kombinierbare Design-Presets**: *Titel & Kapitel* (*Kino-Akzent*, *Fotohintergrund*, *Minimalistisch*) mit Tailwind-Farben pro Stil und 4 Schriftarten sowie *Bilder & Videos* (*Kino-Blur*, *Schwarz pur*, *Galerie-Rahmen*).
+- [x] **Kategorie-Hinweis auf Medienfolien**: Optional kleine Kapitel-Einblendung auf allen Bildern & Videos, passend zum aktiven Titel-Preset positioniert und gestaltet.
+- [x] **Ordner-Konfiguration (`snapshow.json`)**: Automatisches Einlesen, Export, direktes Zurückspeichern, standardmäßig aktives Auto-Save (Chrome/Edge), Ordnername als Haupttitel sowie Wiederöffnen des letzten Ordners via IndexedDB.
+- [x] **EXIF-Aufnahmedatum & Sortierung**: Schnelles lokales Auslesen des JPEG-Aufnahmedatums aus den ersten 64 KB zum Einblenden und chronologischen Sortieren innerhalb der Kapitel (inkl. Dateidatum-Fallback).
 - [x] **Einzelmedien ausblenden (`H`) & um 90° drehen (`R`)**: Direkt während der Probe oder in der Übersicht, inklusive Sicherung in `snapshow.json`.
 - [x] **Beamer-Feintuning, Folien-Shuffle, Einlass-Modus & Restzeit-Anzeige**.
 
 ## Kurzfristig
 
 - [ ] **Individuelle Anzeigedauer pro Kapitel**: z. B. schnelles Highlight-Kapitel mit 3 s und Porträt-Kapitel mit 8 s pro Bild.
-- [ ] **EXIF-Ort & Sortierung nach Aufnahmedatum**: Optional chronologische Reihenfolge unabhängig vom Dateinamen.
+- [ ] **Beamer-Testbild**: Dezentes Ausrichtungsbild für Ränder, Helligkeit und Kontrast vor dem Event.
 - [ ] **Manuelle Bild-Reihenfolge per Drag-and-Drop**: Einzelmedien innerhalb eines Kapitels direkt umsortieren.
 
 ## Mittelfristig

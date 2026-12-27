@@ -22,7 +22,7 @@ import {
     AudioTrack,
     CaptionMode,
     MediaDesignPreset,
-    MediaFrameStyle,
+    MediaSortMode,
     PlayerSettings,
     PortraitMode,
     PresentationPreset,
@@ -30,7 +30,6 @@ import {
     SlideShuffleMode,
     ThemeGroup,
     TitleDesignPreset,
-    TitleStyle,
     TransitionStyle,
     VideoAudioMode,
 } from '../types/player';
@@ -740,6 +739,22 @@ export function SetupDialog({
                                         />
                                     </label>
                                     <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
+                                        <label htmlFor="opt-media-sort" className="text-xs font-medium text-[#a1a1aa]">
+                                            Sortierung innerhalb der Kapitel
+                                        </label>
+                                        <select
+                                            id="opt-media-sort"
+                                            value={settings.mediaSort}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ mediaSort: e.target.value as MediaSortMode })
+                                            }
+                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                        >
+                                            <option value="name">Dateiname (natürlich, 1, 2, 10)</option>
+                                            <option value="date">Aufnahmedatum (EXIF, sonst Datei)</option>
+                                        </select>
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
                                         <label htmlFor="opt-slide-shuffle" className="text-xs font-medium text-[#a1a1aa]">
                                             Zufallswiedergabe für Folien
                                         </label>
@@ -785,23 +800,6 @@ export function SetupDialog({
                                             className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
                                         />
                                     </label>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-title-style" className="text-xs font-medium text-[#a1a1aa]">
-                                            Stil der Titelfolien
-                                        </label>
-                                        <select
-                                            id="opt-title-style"
-                                            value={settings.titleStyle}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ titleStyle: e.target.value as TitleStyle })
-                                            }
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                        >
-                                            <option value="accent">Großer Titel mit orange Akzentlinie</option>
-                                            <option value="background">Abgedunkeltes Hintergrundbild + Titel</option>
-                                            <option value="minimal">Minimalistisch (reiner Text auf Dunkel)</option>
-                                        </select>
-                                    </div>
                                     <div className="flex flex-col gap-1.5">
                                         <div className="flex items-center justify-between text-xs">
                                             <label htmlFor="opt-title-duration" className="font-medium text-[#a1a1aa]">
@@ -915,22 +913,6 @@ export function SetupDialog({
                                         >
                                             <option value="blur">Weichgezeichnetes eigenes Bild im Hintergrund</option>
                                             <option value="black">Schwarzer Rand</option>
-                                        </select>
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-media-frame" className="text-xs font-medium text-[#a1a1aa]">
-                                            Bild- &amp; Video-Rahmung
-                                        </label>
-                                        <select
-                                            id="opt-media-frame"
-                                            value={settings.mediaFrame}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ mediaFrame: e.target.value as MediaFrameStyle })
-                                            }
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                        >
-                                            <option value="none">Randlos (maximale Bildfläche)</option>
-                                            <option value="gallery">Galerie-Rahmen (Passepartout)</option>
                                         </select>
                                     </div>
                                     <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">

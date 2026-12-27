@@ -20,6 +20,7 @@ function mergeSettingsWithDefaults(parsed: Record<string, unknown>): PlayerSetti
         titleFont: sanitizeTitleFont(parsed.titleFont),
         titleStyleColors: sanitizeTitleStyleColors(parsed.titleStyleColors),
         mediaFrame: sanitizeMediaFrame(parsed.mediaFrame),
+        mediaSort: parsed.mediaSort === 'date' ? 'date' : 'name',
         showSlideCategory:
             typeof parsed.showSlideCategory === 'boolean'
                 ? parsed.showSlideCategory
@@ -157,6 +158,12 @@ function sanitizeSettingsPatch(raw: unknown): Partial<PlayerSettings> {
         if (key === 'titleStyleColors') {
             if (source.titleStyleColors && typeof source.titleStyleColors === 'object') {
                 patch.titleStyleColors = sanitizeTitleStyleColors(source.titleStyleColors);
+            }
+            continue;
+        }
+        if (key === 'mediaSort') {
+            if (source.mediaSort === 'name' || source.mediaSort === 'date') {
+                patch.mediaSort = source.mediaSort;
             }
             continue;
         }

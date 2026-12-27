@@ -1,18 +1,24 @@
 # SnapShow
 
-Lokaler Foto- und Video-Player für Beamer, TV und Laptop – offline-fähig als PWA, komplett im Browser, ohne Upload und ohne Server.
+Lokaler Foto- und Video-Player für Beamer, TV und Laptop – **100 % lokal auf deinem Gerät**, offline-fähig als PWA, ohne Upload und ohne Server.
 
-SnapShow verwandelt lokale Ordnerstrukturen sofort in eine ruhige, kapitelbasierte Präsentation mit sanften Übergängen, Titel- und Abschlussfolien, abgestimmter Hintergrundmusik, Audio-Ducking bei Videos, Beamer-Feintuning und direkter Ordner-Konfiguration (`snapshow.json`).
+SnapShow verwandelt lokale Ordnerstrukturen sofort in eine ruhige, kapitelbasierte Präsentation mit kombinierbaren Design-Presets, anpassbarer Schriftart & Farben, sanften Übergängen, Hintergrundmusik, Audio-Ducking bei Videos, Beamer-Feintuning und direkter Ordner-Konfiguration (`snapshow.json`).
 
 ## Funktionen
 
-- **Automatische Kapitelerkennung**: Unterordner werden per Dateiauswahl, Direktzugriff (Chrome/Edge) oder Drag-and-Drop eingelesen und natürlich auf Deutsch sortiert (`1, 2, 10`).
+- **Automatische Kapitelerkennung & Haupttitel**: Unterordner werden per Dateiauswahl, Direktzugriff (Chrome/Edge) oder Drag-and-Drop eingelesen und natürlich auf Deutsch sortiert (`1, 2, 10`). Der Name des Hauptordners wird automatisch als Haupttitel übernommen (sofern `snapshow.json` keinen eigenen Titel enthält).
 - **Letzten Ordner wieder öffnen**: In Chrome/Edge wird das zuletzt geöffnete Ordner-Handle lokal in IndexedDB gemerkt – beim nächsten Start genügt ein Klick.
+- **Kombinierbare Design-Presets**:
+    - **Titel & Kapitel**: *Kino-Akzent*, *Fotohintergrund* und *Minimalistisch* mit **Tailwind-CSS-Farbfeldern** für Akzent- und Textfarbe (pro Stil gespeichert, inkl. Reset).
+    - **Bilder & Videos**: *Kino-Blur* (Ambient-Hintergrund + Zoom), *Schwarz pur* (ruhig & ablenkungsfrei) und *Galerie-Rahmen* (helles Passepartout, kompatibel mit 90°-Drehung & Safe Area).
+    - **Globale Schriftart**: *Modern* (`Outfit`), *Editorial Serif* (`Playfair Display`), *Schmal* (`Oswald`) und *Schreibmaschine* (`IBM Plex Mono`) – auch im Offline-PWA-Cache enthalten.
+    - **Kategorie auf allen Medienfolien**: Optionale kleine Kapitel-Einblendung auf Bildern und Videos, automatisch im Stil und an der passenden Position des aktiven Titel-Presets (*oben links*, *unten links* oder *unten rechts*).
 - **Flexible Themenliste & Medienpflege**:
     - Kapitel aktivieren/deaktivieren, inline umbenennen, führende Nummern (`01_`, `02-`) entfernen sowie per Drag-and-Drop oder Pfeilen umsortieren.
+    - Sortierung innerhalb der Kapitel wahlweise nach **Dateiname (`1, 2, 10`)** oder chronologisch nach **EXIF-Aufnahmedatum** (mit Dateidatum als Fallback für Videos/PNGs).
     - Einzelne Fotos/Videos während der Probe per **`H`** ausblenden (und im Tab *Medien* wiederherstellen) – ohne Dateien auf der Festplatte zu löschen.
     - Falsch ausgerichtete Fotos/Videos per **`R`** (oder `Umschalt+R`), Steuerleiste bzw. Übersicht verlustfrei um 90° drehen.
-- **Intro-, Kapitel- & Outro-Folien**: Drei Stilvarianten (Akzentlinie, abgedunkeltes Hintergrundbild, minimalistisch), Medienzähler, optionaler Endlos-Modus sowie **Einlass-Modus** (Startbild pausiert mit Hintergrundmusik).
+- **Intro-, Kapitel- & Outro-Folien**: Medienzähler, optionaler Endlos-Modus sowie **Einlass-Modus** (Startbild pausiert mit Hintergrundmusik).
 - **Übergänge, Zufall & Darstellung**: Crossfade, Zoom-Fade, Slide oder harter Schnitt, Ken-Burns-Zoom, Folien-Shuffle (pro Kapitel oder komplett), Blur-Hintergrund für Hochkantmedien, Dateinamen-/Untertitel-Einblendung sowie optionales **EXIF-Aufnahmedatum** (JPEG, lokal aus den ersten 64 KB).
 - **Beamer-Feintuning**: Safe-Area-Randabstand (`0–8 %`) gegen TV-/Beamer-Overscan sowie Regler für Helligkeit und Kontrast.
 - **Musik & Video-Ducking**: Playlist mit Shuffle, Loop, sanftem Fade und Titelsprung (`S`). Bei Videos kann die Musik automatisch abgesenkt (Ducking), pausiert oder ungestört weitergespielt werden.
@@ -20,14 +26,14 @@ SnapShow verwandelt lokale Ordnerstrukturen sofort in eine ruhige, kapitelbasier
     - Gesamtfortschrittsbalken & Restzeit-Anzeige (`X / Y · noch ca. …`) in der Steuerleiste
     - Positionserhalt beim Übernehmen von Einstellungen mitten in der Show
     - Bildschirm wach halten (Screen Wake Lock API)
-    - Blackout-Funktion (`B`) für Zwischenansagen
+    - Blackout-Modus (`B`) für Zwischenansagen
     - Folien- und Kapitelübersicht (`G`) mit direkter 90°-Drehfunktion
     - Umschaltbares Funk-Presenter-Verhalten für `Bild↑` / `Bild↓`
     - Klick-Navigation links/rechts auf der Bühne & Doppelklick-Vollbild
 - **`snapshow.json` & Presets**:
     - Benannte Presets lokal im Browser speichern oder als `.json`-Datei exportieren/importieren.
-    - Eine `snapshow.json` im Hauptordner wird automatisch erkannt und geladen (inkl. Einstellungen, Kapitel-Titeln, Drehungen und ausgeblendeten Medien).
-    - In Chrome/Edge direktes Zurückspeichern und optionales **Auto-Save** über die File System Access API (in anderen Browsern als Ein-Klick-Download).
+    - Eine `snapshow.json` im Hauptordner wird automatisch erkannt und geladen (inkl. Einstellungen, Design-Farben, Schriftart, Sortierung, Kapitel-Titeln, Drehungen und ausgeblendeten Medien).
+    - In Chrome/Edge direktes Zurückspeichern und standardmäßig aktives **Auto-Save** über die File System Access API (in anderen Browsern als Ein-Klick-Download).
 - **PWA / Offline-Unterstützung**: Installierbar auf Desktop, Android und iOS (inkl. In-App-Install-Button und Offline-Hinweis). Medien werden direkt von der Festplatte gestreamt – nicht komplett in den RAM geladen.
 
 ## Ordnerstruktur für Medien
@@ -53,21 +59,21 @@ Dateien direkt im Hauptordner landen im Kapitel **Allgemein**. Es können auch m
 
 ## Tastenkürzel & Steuerung
 
-| Taste             | Funktion                                                               |
-| ----------------- | ---------------------------------------------------------------------- |
-| `Leertaste`       | Wiedergabe starten / pausieren (beendet auch Blackout & Einlass-Modus) |
-| `←` / `→`         | Vorheriges / nächstes Bild bzw. Video                                  |
-| `N` / `P`         | Nächstes / vorheriges Kapitel                                          |
-| `Bild↑` / `Bild↓` | Funk-Presenter (Medium oder Kapitel, einstellbar)                      |
-| `R` / `Umschalt+R`| Aktuelles Medium um 90° vorwärts / rückwärts drehen                    |
-| `H`               | Aktuelles Medium ausblenden (im Tab *Medien* wiederherstellbar)        |
-| `B`               | Blackout an/aus                                                        |
-| `G`               | Folien- und Kapitelübersicht öffnen/schließen                          |
-| `S`               | Nächsten Musiktitel abspielen                                          |
-| `F`               | Vollbildmodus an/aus                                                   |
-| `M`               | Ton stumm schalten / aktivieren                                        |
-| `E`               | Einstellungen öffnen/schließen                                         |
-| `Esc`             | Schließt Übersicht, beendet Blackout oder schließt Setup               |
+| Taste              | Funktion                                                               |
+| ------------------ | ---------------------------------------------------------------------- |
+| `Leertaste`        | Wiedergabe starten / pausieren (beendet auch Blackout & Einlass-Modus) |
+| `←` / `→`          | Vorheriges / nächstes Bild bzw. Video                                  |
+| `N` / `P`          | Nächstes / vorheriges Kapitel                                          |
+| `Bild↑` / `Bild↓`  | Funk-Presenter (Medium oder Kapitel, einstellbar)                      |
+| `R` / `Umschalt+R` | Aktuelles Medium um 90° vorwärts / rückwärts drehen                    |
+| `H`                | Aktuelles Medium ausblenden (im Tab *Medien* wiederherstellbar)        |
+| `B`                | Blackout an/aus                                                        |
+| `G`                | Folien- und Kapitelübersicht öffnen/schließen                          |
+| `S`                | Nächsten Musiktitel abspielen                                          |
+| `F`                | Vollbildmodus an/aus                                                   |
+| `M`                | Ton stumm schalten / aktivieren                                        |
+| `E`                | Einstellungen öffnen/schließen                                         |
+| `Esc`              | Schließt Übersicht, beendet Blackout oder schließt Setup               |
 
 Zusätzlich schaltet ein **Doppelklick auf die Bühne** das Vollbild um.
 
@@ -90,7 +96,7 @@ npm run preview
 
 ## Datenschutz
 
-Alle Fotos, Videos, EXIF-Daten und Audiodateien werden ausschließlich lokal im Browser verarbeitet. Es findet **kein Upload** auf einen Server statt. Im `localStorage` bzw. in `snapshow.json` landen lediglich Einstellungen, Kapitel-Anpassungen, Drehungen und ausgeblendete Medien-Verweise – niemals Mediendateien. In Chrome/Edge wird zusätzlich das zuletzt geöffnete Verzeichnis-Handle lokal in IndexedDB abgelegt.
+Alle Fotos, Videos, EXIF-Daten und Audiodateien werden ausschließlich lokal auf deinem Gerät verarbeitet. Es findet **kein Upload** auf einen Server statt. Im `localStorage` bzw. in `snapshow.json` landen lediglich Einstellungen, Kapitel-Anpassungen, Drehungen und ausgeblendete Medien-Verweise – niemals Mediendateien. In Chrome/Edge wird zusätzlich das zuletzt geöffnete Verzeichnis-Handle lokal in IndexedDB abgelegt.
 
 ## Tech-Stack
 

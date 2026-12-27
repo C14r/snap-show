@@ -8,6 +8,7 @@ export type SlideShuffleMode = 'off' | 'theme' | 'all';
 export type MediaRotation = 0 | 90 | 180 | 270;
 export type MediaFrameStyle = 'none' | 'gallery';
 export type TitleFontStyle = 'modern' | 'serif' | 'condensed' | 'mono';
+export type MediaSortMode = 'name' | 'date';
 
 export interface TitleStyleColorConfig {
     accentColor: string;
@@ -76,6 +77,7 @@ export interface PlayerSettings {
     videoMaxDuration: number;
     duckLevel: number;
     slideShuffle: SlideShuffleMode;
+    mediaSort: MediaSortMode;
     standbyMode: boolean;
     showExifDate: boolean;
     safeAreaPct: number;
@@ -202,6 +204,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     videoMaxDuration: 0,
     duckLevel: 15,
     slideShuffle: 'off',
+    mediaSort: 'name',
     standbyMode: false,
     showExifDate: false,
     safeAreaPct: 0,

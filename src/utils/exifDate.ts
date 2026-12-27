@@ -1,5 +1,10 @@
 const EXIF_HEADER_SLICE_BYTES = 65536;
 
+export interface ExifInfo {
+    dateStr: string;
+    timestampMs: number;
+}
+
 function readAscii(view: DataView, offset: number, length: number): string {
     let out = '';
     const end = Math.min(offset + length, view.byteLength);
@@ -11,17 +16,35 @@ function readAscii(view: DataView, offset: number, length: number): string {
     return out;
 }
 
-function formatExifDateString(raw: string): string | null {
-    // Standard EXIF format: "YYYY:MM:DD HH:MM:SS"
-    const match = /^(\d{4}):(\d{2}):(\d{2})/.exec(raw.trim());
+function parseExifDateString(raw: string): ExifInfo | null {
+    // Standard EXIF format: "YYYY:MM:DD HH:MM:SS" (time optional)
+    const match = /^(\d{4}):(\d{2}):(\d{2})(?:\s+(\d{2}):(\d{2}):(\d{2}))?/.exec(raw.trim());
     if (!match) return null;
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-    if (year < 1970 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    const hour = match[4] ? Number(match[4]) : 0;
+    const minute = match[5] ? Number(match[5]) : 0;
+    const second = match[6] ? Number(match[6]) : 0;
+    if (
+        year < 1970 ||
+        year > 2100 ||
+        month < 1 ||
+        month > 12 ||
+        day < 1 ||
+        day > 31 ||
+        hour > 23 ||
+        minute > 59 ||
+        second > 59
+    ) {
         return null;
     }
-    return `${match[3]}.${match[2]}.${match[1]}`;
+    const timestampMs = new Date(year, month - 1, day, hour, minute, second).getTime();
+    if (!Number.isFinite(timestampMs)) return null;
+    return {
+        dateStr: `${match[3]}.${match[2]}.${match[1]}`,
+        timestampMs,
+    };
 }
 
 function findTagString(
@@ -79,7 +102,7 @@ function findTagUint32(
     return null;
 }
 
-function parseExifDateFromBuffer(buffer: ArrayBuffer): string | null {
+function parseExifInfoFromBuffer(buffer: ArrayBuffer): ExifInfo | null {
     const view = new DataView(buffer);
     if (view.byteLength < 12) return null;
 
@@ -117,20 +140,20 @@ function parseExifDateFromBuffer(buffer: ArrayBuffer): string | null {
                 if (exifIfdOffset !== null) {
                     const origDate = findTagString(view, tiffStart, exifIfdOffset, littleEndian, 0x9003);
                     if (origDate) {
-                        const formatted = formatExifDateString(origDate);
-                        if (formatted) return formatted;
+                        const info = parseExifDateString(origDate);
+                        if (info) return info;
                     }
                     const digitized = findTagString(view, tiffStart, exifIfdOffset, littleEndian, 0x9004);
                     if (digitized) {
-                        const formatted = formatExifDateString(digitized);
-                        if (formatted) return formatted;
+                        const info = parseExifDateString(digitized);
+                        if (info) return info;
                     }
                 }
 
                 // Fallback to IFD0 DateTime (0x0132)
                 const modified = findTagString(view, tiffStart, firstIfdOffset, littleEndian, 0x0132);
                 if (modified) {
-                    return formatExifDateString(modified);
+                    return parseExifDateString(modified);
                 }
                 return null;
             }
@@ -142,7 +165,7 @@ function parseExifDateFromBuffer(buffer: ArrayBuffer): string | null {
     return null;
 }
 
-export async function readExifDateFromFile(file: File): Promise<string | null> {
+export async function readExifInfoFromFile(file: File): Promise<ExifInfo | null> {
     const lower = file.name.toLowerCase();
     if (!lower.endsWith('.jpg') && !lower.endsWith('.jpeg')) {
         return null;
@@ -150,8 +173,13 @@ export async function readExifDateFromFile(file: File): Promise<string | null> {
     try {
         const slice = file.slice(0, EXIF_HEADER_SLICE_BYTES);
         const buffer = await slice.arrayBuffer();
-        return parseExifDateFromBuffer(buffer);
+        return parseExifInfoFromBuffer(buffer);
     } catch {
         return null;
     }
+}
+
+export async function readExifDateFromFile(file: File): Promise<string | null> {
+    const info = await readExifInfoFromFile(file);
+    return info ? info.dateStr : null;
 }

@@ -27,7 +27,7 @@ import {
     applyTitlePresetToSettings,
     getActiveTitleColors,
 } from './utils/designPresets';
-import { readExifDateFromFile } from './utils/exifDate';
+import { readExifInfoFromFile } from './utils/exifDate';
 import {
     StoredFolderHandle,
     loadLastDirectoryHandle,
@@ -100,6 +100,7 @@ export default function App() {
     const [toastVisible, setToastVisible] = useState<boolean>(false);
     const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
     const [mediaDates, setMediaDates] = useState<Record<string, string>>({});
+    const mediaTimestampsRef = useRef<Record<string, number>>({});
 
     const blobUrlsRef = useRef<string[]>([]);
     const directoryHandleRef = useRef<FileSystemDirectoryHandleLike | null>(null);
@@ -813,6 +814,7 @@ export default function App() {
             setAudioFiles(parsed.audioFiles);
             setVideoDurations({});
             setMediaDates({});
+            mediaTimestampsRef.current = {};
             audio.setTracks(parsed.audioFiles);
 
             setSequence([]);
@@ -922,7 +924,7 @@ export default function App() {
                 })();
             }
 
-            // Asynchronously read JPEG EXIF capture dates from lightweight 64 KB slices
+            // Asynchronously read JPEG EXIF capture dates & timestamps from lightweight 64 KB slices
             const imageItems = parsed.themes.flatMap((t) =>
                 t.items.filter((i) => i.type === 'image' && i.file)
             );
@@ -933,10 +935,11 @@ export default function App() {
                     for (const item of imageItems) {
                         if (probeRunIdRef.current !== runId) return;
                         if (!item.file) continue;
-                        const dateStr = await readExifDateFromFile(item.file);
+                        const info = await readExifInfoFromFile(item.file);
                         if (probeRunIdRef.current !== runId) return;
-                        if (dateStr) {
-                            batch[item.key] = dateStr;
+                        if (info) {
+                            batch[item.key] = info.dateStr;
+                            mediaTimestampsRef.current[item.key] = info.timestampMs;
                             count += 1;
                             if (count % 12 === 0) {
                                 const snapshot = { ...batch };
@@ -1093,7 +1096,8 @@ export default function App() {
             themes,
             settingsRef.current,
             new Set(nextHiddenList),
-            shuffleSeedRef.current
+            shuffleSeedRef.current,
+            mediaTimestampsRef.current
         );
 
         if (!nextSeq.length) {
@@ -1172,7 +1176,8 @@ export default function App() {
                 themes,
                 settingsRef.current,
                 new Set(hiddenMediaKeysRef.current),
-                nextSeed
+                nextSeed,
+                mediaTimestampsRef.current
             );
             if (!newSeq.length) return;
 

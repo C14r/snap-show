@@ -451,7 +451,8 @@ export function buildSequence(
     themes: ThemeGroup[],
     settings: PlayerSettings,
     hiddenKeys?: Set<string>,
-    shuffleSeed = 1
+    shuffleSeed = 1,
+    mediaTimestamps?: Record<string, number>
 ): SequenceSlide[] {
     const seq: SequenceSlide[] = [];
     const activeThemes = themes
@@ -506,10 +507,19 @@ export function buildSequence(
     } else {
         activeThemes.forEach((theme, tIdx) => {
             const displayTitle = theme.customTitle.trim() || theme.rawName;
+            const baseItems =
+                settings.mediaSort === 'date'
+                    ? [...theme.items].sort((a, b) => {
+                          const tsA = mediaTimestamps?.[a.key] ?? a.file?.lastModified ?? Number.MAX_SAFE_INTEGER;
+                          const tsB = mediaTimestamps?.[b.key] ?? b.file?.lastModified ?? Number.MAX_SAFE_INTEGER;
+                          if (tsA !== tsB) return tsA - tsB;
+                          return collator.compare(a.name, b.name);
+                      })
+                    : theme.items;
             const orderedItems =
                 settings.slideShuffle === 'theme'
-                    ? seededShuffle(theme.items, shuffleSeed + tIdx * 997)
-                    : theme.items;
+                    ? seededShuffle(baseItems, shuffleSeed + tIdx * 997)
+                    : baseItems;
             const pCount = orderedItems.filter((i) => i.type === 'image').length;
             const vCount = orderedItems.filter((i) => i.type === 'video').length;
             const themeFirstImg = orderedItems.find((i) => i.type === 'image');
