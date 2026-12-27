@@ -18,6 +18,12 @@ import {
     SequenceSlide,
     ThemeGroup,
 } from './types/player';
+import { readExifDateFromFile } from './utils/exifDate';
+import {
+    StoredFolderHandle,
+    loadLastDirectoryHandle,
+    saveLastDirectoryHandle,
+} from './utils/folderHandleStore';
 import {
     FileSystemDirectoryHandleLike,
     ParsedMediaLibrary,
@@ -27,12 +33,15 @@ import {
     estimateTotalDurationSec,
     extractThemeOverrides,
     findPreservedSlideIndex,
+    formatRemainingTime,
     isDirectoryPickerSupported,
     openFolderWithPicker,
     parseDataTransfer,
     parseFileList,
     probeVideoDuration,
+    readFolderFromHandle,
     writeConfigToDirectory,
+    writeConfigToDirectorySilent,
 } from './utils/mediaLoader';
 import {
     buildFolderConfigJson,
@@ -54,8 +63,11 @@ export default function App() {
     const [rootFolderName, setRootFolderName] = useState<string>('');
     const [folderConfigStatus, setFolderConfigStatus] = useState<'loaded' | 'saved' | 'error' | null>(null);
     const [hasWritableFolder, setHasWritableFolder] = useState<boolean>(false);
+    const [lastSavedFolder, setLastSavedFolder] = useState<StoredFolderHandle | null>(null);
     const supportsDirectoryPicker = useMemo(() => isDirectoryPickerSupported(), []);
     const [themes, setThemes] = useState<ThemeGroup[]>([]);
+    const [hiddenMediaKeys, setHiddenMediaKeys] = useState<string[]>([]);
+    const [shuffleSeed, setShuffleSeed] = useState<number>(1);
     const [audioFiles, setAudioFiles] = useState<AudioTrack[]>([]);
 
     const [sequence, setSequence] = useState<SequenceSlide[]>([]);
@@ -64,6 +76,7 @@ export default function App() {
 
     const [isStarted, setIsStarted] = useState<boolean>(false);
     const [isPlaying, setIsPlaying] = useState<boolean>(false);
+    const [isStandby, setIsStandby] = useState<boolean>(false);
     const [isMuted, setIsMuted] = useState<boolean>(false);
     const [isBlackout, setIsBlackout] = useState<boolean>(false);
     const [overviewOpen, setOverviewOpen] = useState<boolean>(false);
@@ -76,9 +89,12 @@ export default function App() {
     const [toastMsg, setToastMsg] = useState<string>('');
     const [toastVisible, setToastVisible] = useState<boolean>(false);
     const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
+    const [mediaDates, setMediaDates] = useState<Record<string, string>>({});
 
     const blobUrlsRef = useRef<string[]>([]);
     const directoryHandleRef = useRef<FileSystemDirectoryHandleLike | null>(null);
+    const skipNextAutoSaveRef = useRef<boolean>(true);
+    const autoSaveTimerRef = useRef<number | null>(null);
     const probeRunIdRef = useRef<number>(0);
     const slideTimerRef = useRef<number | null>(null);
     const progressTimerRef = useRef<number | null>(null);
@@ -93,24 +109,32 @@ export default function App() {
 
     const audio = useAudioEngine({ settings, isMuted });
 
+    const hiddenKeySet = useMemo(() => new Set(hiddenMediaKeys), [hiddenMediaKeys]);
+
     // Mirror state for stable callbacks & keyboard handler
     const sequenceRef = useRef(sequence);
     const currentIndexRef = useRef(currentIndex);
     const isPlayingRef = useRef(isPlaying);
+    const isStandbyRef = useRef(isStandby);
     const isStartedRef = useRef(isStarted);
     const setupOpenRef = useRef(setupOpen);
     const overviewOpenRef = useRef(overviewOpen);
     const isBlackoutRef = useRef(isBlackout);
     const settingsRef = useRef(settings);
+    const hiddenMediaKeysRef = useRef(hiddenMediaKeys);
+    const shuffleSeedRef = useRef(shuffleSeed);
 
     sequenceRef.current = sequence;
     currentIndexRef.current = currentIndex;
     isPlayingRef.current = isPlaying;
+    isStandbyRef.current = isStandby;
     isStartedRef.current = isStarted;
     setupOpenRef.current = setupOpen;
     overviewOpenRef.current = overviewOpen;
     isBlackoutRef.current = isBlackout;
     settingsRef.current = settings;
+    hiddenMediaKeysRef.current = hiddenMediaKeys;
+    shuffleSeedRef.current = shuffleSeed;
 
     const currentSlide =
         currentIndex >= 0 && currentIndex < sequence.length ? sequence[currentIndex] : null;
@@ -129,9 +153,105 @@ export default function App() {
     }, [sequence, currentIndex]);
 
     const estimatedDurationSec = useMemo(
-        () => estimateTotalDurationSec(themes, settings, videoDurations),
-        [themes, settings, videoDurations]
+        () => estimateTotalDurationSec(themes, settings, videoDurations, hiddenKeySet),
+        [themes, settings, videoDurations, hiddenKeySet]
     );
+
+    const overallProgress = useMemo(() => {
+        if (!sequence.length || currentIndex < 0) {
+            return { pct: 0, label: '' };
+        }
+        const getSlideSec = (s: SequenceSlide) => {
+            if (s.type === 'video') {
+                const known = videoDurations[s.slideKey] ?? s.durationSec;
+                const raw = known && Number.isFinite(known) && known > 0 ? known : 15;
+                return settings.videoMaxDuration > 0 ? Math.min(raw, settings.videoMaxDuration) : raw;
+            }
+            return s.durationMs / 1000;
+        };
+
+        let totalSec = 0;
+        let elapsedBefore = 0;
+        let mediaCount = 0;
+        let currentMediaPos = 0;
+
+        for (let i = 0; i < sequence.length; i++) {
+            const s = sequence[i];
+            const sec = getSlideSec(s);
+            totalSec += sec;
+            if (i < currentIndex) elapsedBefore += sec;
+            if (s.type === 'image' || s.type === 'video') {
+                mediaCount += 1;
+                if (i <= currentIndex) currentMediaPos = mediaCount;
+            }
+        }
+
+        const activeSec = getSlideSec(sequence[currentIndex]);
+        const elapsedSec = elapsedBefore + activeSec * (Math.max(0, Math.min(100, progressPct)) / 100);
+        const remainingSec = Math.max(0, totalSec - elapsedSec);
+        const pct = totalSec > 0 ? Math.min(100, (elapsedSec / totalSec) * 100) : 0;
+
+        const parts: string[] = [];
+        if (mediaCount > 0 && currentMediaPos > 0) {
+            parts.push(`${currentMediaPos} / ${mediaCount}`);
+        }
+        if (remainingSec >= 1) {
+            parts.push(formatRemainingTime(remainingSec));
+        }
+
+        return { pct, label: parts.join(' · ') };
+    }, [sequence, currentIndex, videoDurations, settings.videoMaxDuration, progressPct]);
+
+    // Load last saved directory handle (Chrome/Edge) on mount
+    useEffect(() => {
+        if (!supportsDirectoryPicker) return;
+        let cancelled = false;
+        loadLastDirectoryHandle().then((stored) => {
+            if (!cancelled && stored) {
+                setLastSavedFolder(stored);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [supportsDirectoryPicker]);
+
+    // Auto-save snapshow.json when direct write access is active and autoSaveFolderConfig is enabled
+    useEffect(() => {
+        if (!hasWritableFolder || !settings.autoSaveFolderConfig || !directoryHandleRef.current) {
+            return;
+        }
+        if (skipNextAutoSaveRef.current) {
+            skipNextAutoSaveRef.current = false;
+            return;
+        }
+        if (autoSaveTimerRef.current !== null) {
+            window.clearTimeout(autoSaveTimerRef.current);
+        }
+        autoSaveTimerRef.current = window.setTimeout(() => {
+            const handle = directoryHandleRef.current;
+            if (!handle) return;
+            const overrides = themes.length > 0 ? extractThemeOverrides(themes) : undefined;
+            const hiddenList = hiddenMediaKeys.length > 0 ? hiddenMediaKeys : undefined;
+            const json = buildFolderConfigJson(
+                settings,
+                overrides,
+                rootFolderName || 'Ordner-Konfiguration',
+                hiddenList
+            );
+            writeConfigToDirectorySilent(handle, FOLDER_CONFIG_FILENAME, json)
+                .then((ok) => {
+                    if (ok) setFolderConfigStatus('saved');
+                })
+                .catch(() => {});
+        }, 900);
+
+        return () => {
+            if (autoSaveTimerRef.current !== null) {
+                window.clearTimeout(autoSaveTimerRef.current);
+            }
+        };
+    }, [settings, themes, hiddenMediaKeys, hasWritableFolder, rootFolderName]);
 
     // Screen Wake Lock: keep laptop/PC awake during active presentation
     useEffect(() => {
@@ -397,11 +517,24 @@ export default function App() {
     }, [audio, clearSlideTimers, goToSlide, showToast]);
 
     const handlePrevSlide = useCallback(() => {
+        if (isStandbyRef.current) {
+            setIsStandby(false);
+            isStandbyRef.current = false;
+        }
         goToSlide(currentIndexRef.current - 1);
         showControlsTemporarily();
     }, [goToSlide, showControlsTemporarily]);
 
     const handleNextSlide = useCallback(() => {
+        if (isStandbyRef.current) {
+            setIsStandby(false);
+            isStandbyRef.current = false;
+            isPlayingRef.current = true;
+            setIsPlaying(true);
+            goToSlide(currentIndexRef.current + 1, undefined, true);
+            showControlsTemporarily();
+            return;
+        }
         goToSlide(currentIndexRef.current + 1);
         showControlsTemporarily();
     }, [goToSlide, showControlsTemporarily]);
@@ -440,6 +573,10 @@ export default function App() {
         (nextPlaying: boolean, feedback = false) => {
             const seq = sequenceRef.current;
             const slide = seq[currentIndexRef.current];
+            if (nextPlaying && isStandbyRef.current) {
+                setIsStandby(false);
+                isStandbyRef.current = false;
+            }
             isPlayingRef.current = nextPlaying;
             setIsPlaying(nextPlaying);
 
@@ -588,12 +725,15 @@ export default function App() {
             audio.pauseImmediate();
             revokeAllBlobs();
 
+            skipNextAutoSaveRef.current = true;
             blobUrlsRef.current = parsed.blobUrls;
             setRootFolderName(parsed.rootFolderName);
             setFolderConfigStatus(null);
             setThemes(parsed.themes);
+            setHiddenMediaKeys([]);
             setAudioFiles(parsed.audioFiles);
             setVideoDurations({});
+            setMediaDates({});
             audio.setTracks(parsed.audioFiles);
 
             setSequence([]);
@@ -601,6 +741,8 @@ export default function App() {
             setProgressPct(0);
             setIsStarted(false);
             setIsPlaying(false);
+            setIsStandby(false);
+            isStandbyRef.current = false;
             setIsBlackout(false);
             setOverviewOpen(false);
             setControlsVisible(false);
@@ -614,9 +756,14 @@ export default function App() {
                 parseFolderConfigFile(parsed.configFile)
                     .then((config) => {
                         if (probeRunIdRef.current !== runId) return;
+                        skipNextAutoSaveRef.current = true;
                         const nextSettings = { ...settingsRef.current, ...config.settings };
                         setSettings(nextSettings);
                         saveSettings(nextSettings);
+
+                        if (config.hiddenMediaKeys) {
+                            setHiddenMediaKeys(config.hiddenMediaKeys);
+                        }
 
                         setThemes((prev) => {
                             let updated = prev;
@@ -669,6 +816,34 @@ export default function App() {
                     }
                 })();
             }
+
+            // Asynchronously read JPEG EXIF capture dates from lightweight 64 KB slices
+            const imageItems = parsed.themes.flatMap((t) =>
+                t.items.filter((i) => i.type === 'image' && i.file)
+            );
+            if (imageItems.length > 0) {
+                (async () => {
+                    const batch: Record<string, string> = {};
+                    let count = 0;
+                    for (const item of imageItems) {
+                        if (probeRunIdRef.current !== runId) return;
+                        if (!item.file) continue;
+                        const dateStr = await readExifDateFromFile(item.file);
+                        if (probeRunIdRef.current !== runId) return;
+                        if (dateStr) {
+                            batch[item.key] = dateStr;
+                            count += 1;
+                            if (count % 12 === 0) {
+                                const snapshot = { ...batch };
+                                setMediaDates((prev) => ({ ...prev, ...snapshot }));
+                            }
+                        }
+                    }
+                    if (Object.keys(batch).length > 0 && probeRunIdRef.current === runId) {
+                        setMediaDates((prev) => ({ ...prev, ...batch }));
+                    }
+                })();
+            }
         },
         [audio, clearSlideTimers, revokeAllBlobs, showToast]
     );
@@ -689,6 +864,12 @@ export default function App() {
             if (!result) return;
             directoryHandleRef.current = result.directoryHandle;
             setHasWritableFolder(true);
+            saveLastDirectoryHandle(result.directoryHandle, result.directoryHandle.name);
+            setLastSavedFolder({
+                name: result.directoryHandle.name,
+                handle: result.directoryHandle,
+                savedAt: new Date().toISOString(),
+            });
             applyParsedLibrary(result.library);
         } catch (err) {
             if (err instanceof DOMException && err.name === 'SecurityError') {
@@ -698,6 +879,24 @@ export default function App() {
             }
         }
     }, [applyParsedLibrary, showToast]);
+
+    const handleReopenLastFolder = useCallback(async () => {
+        if (!lastSavedFolder) return;
+        try {
+            const library = await readFolderFromHandle(
+                lastSavedFolder.handle,
+                settingsRef.current.stripPrefix
+            );
+            directoryHandleRef.current = lastSavedFolder.handle;
+            const writable = lastSavedFolder.handle.queryPermission
+                ? (await lastSavedFolder.handle.queryPermission({ mode: 'readwrite' })) === 'granted'
+                : true;
+            setHasWritableFolder(writable);
+            applyParsedLibrary(library);
+        } catch {
+            showToast('Ordner konnte nicht erneut geöffnet werden – bitte neu wählen');
+        }
+    }, [applyParsedLibrary, lastSavedFolder, showToast]);
 
     const handleFolderDropped = useCallback(
         async (dataTransfer: DataTransfer) => {
@@ -722,6 +921,14 @@ export default function App() {
             const droppedHandle = handlePromise ? await handlePromise : null;
             directoryHandleRef.current = droppedHandle;
             setHasWritableFolder(!!droppedHandle);
+            if (droppedHandle) {
+                saveLastDirectoryHandle(droppedHandle, droppedHandle.name);
+                setLastSavedFolder({
+                    name: droppedHandle.name,
+                    handle: droppedHandle,
+                    savedAt: new Date().toISOString(),
+                });
+            }
             applyParsedLibrary(parsed);
         },
         [applyParsedLibrary]
@@ -767,9 +974,73 @@ export default function App() {
         });
     }, []);
 
+    const handleHideCurrentSlide = useCallback(() => {
+        const seq = sequenceRef.current;
+        const idx = currentIndexRef.current;
+        const active = seq[idx];
+        if (!active || (active.type !== 'image' && active.type !== 'video')) return;
+
+        const nextHiddenList = Array.from(new Set([...hiddenMediaKeysRef.current, active.slideKey]));
+        hiddenMediaKeysRef.current = nextHiddenList;
+        setHiddenMediaKeys(nextHiddenList);
+
+        const nextSeq = buildSequence(
+            themes,
+            settingsRef.current,
+            new Set(nextHiddenList),
+            shuffleSeedRef.current
+        );
+
+        if (!nextSeq.length) {
+            clearSlideTimers();
+            audio.pauseImmediate();
+            setSequence([]);
+            setCurrentIndex(-1);
+            setIsStarted(false);
+            setIsPlaying(false);
+            setSetupOpen(true);
+            showToast('Alle Medien ausgeblendet');
+            return;
+        }
+
+        setSequence(nextSeq);
+        sequenceRef.current = nextSeq;
+        const nextIdx = Math.min(idx, nextSeq.length - 1);
+        goToSlide(nextIdx, nextSeq, isPlayingRef.current);
+        showToast(`Ausgeblendet: ${active.name || 'Medium'} (in „Medien“ wiederherstellbar)`);
+    }, [audio, clearSlideTimers, goToSlide, showToast, themes]);
+
+    const handleUnhideMediaKey = useCallback((key: string) => {
+        setHiddenMediaKeys((prev) => prev.filter((k) => k !== key));
+    }, []);
+
+    const handleUnhideAllMedia = useCallback(() => {
+        setHiddenMediaKeys([]);
+        showToast('Alle ausgeblendeten Medien wiederhergestellt');
+    }, [showToast]);
+
+    const handleReshuffleSlides = useCallback(() => {
+        const nextSeed = Date.now() & 0x7fffffff;
+        setShuffleSeed(nextSeed);
+        shuffleSeedRef.current = nextSeed;
+        showToast('Folien-Reihenfolge neu gemischt');
+    }, [showToast]);
+
     const handleStartOrApply = useCallback(
         (mode: 'start' | 'apply' | 'restart') => {
-            const newSeq = buildSequence(themes, settingsRef.current);
+            const nextSeed =
+                mode === 'apply' ? shuffleSeedRef.current : (Date.now() & 0x7fffffff) || 1;
+            if (mode !== 'apply') {
+                setShuffleSeed(nextSeed);
+                shuffleSeedRef.current = nextSeed;
+            }
+
+            const newSeq = buildSequence(
+                themes,
+                settingsRef.current,
+                new Set(hiddenMediaKeysRef.current),
+                nextSeed
+            );
             if (!newSeq.length) return;
 
             const prevSlide =
@@ -824,11 +1095,17 @@ export default function App() {
                     showToast('Änderungen übernommen');
                 }
             } else {
-                // Fresh start or explicit restart
+                // Fresh start or explicit restart (optionally in standby Einlass-Modus)
+                const enterStandby = settingsRef.current.standbyMode;
                 audio.preparePlaylist(settingsRef.current.audioShuffle, true);
-                isPlayingRef.current = true;
-                setIsPlaying(true);
-                goToSlide(0, newSeq, true);
+                setIsStandby(enterStandby);
+                isStandbyRef.current = enterStandby;
+                isPlayingRef.current = !enterStandby;
+                setIsPlaying(!enterStandby);
+                goToSlide(0, newSeq, !enterStandby);
+                if (enterStandby) {
+                    audio.setPlaybackState(true, false, settingsRef.current.videoAudioMode);
+                }
             }
 
             showControlsTemporarily();
@@ -845,6 +1122,10 @@ export default function App() {
                 savedAt: new Date().toISOString(),
                 settings: { ...settingsRef.current },
                 themeOverrides: includeThemes ? extractThemeOverrides(themes) : undefined,
+                hiddenMediaKeys:
+                    includeThemes && hiddenMediaKeysRef.current.length > 0
+                        ? [...hiddenMediaKeysRef.current]
+                        : undefined,
             };
 
             setPresets((prev) => {
@@ -902,6 +1183,10 @@ export default function App() {
     const handleExportFolderConfig = useCallback(
         async (includeThemes: boolean) => {
             const overrides = includeThemes ? extractThemeOverrides(themes) : undefined;
+            const hiddenList =
+                includeThemes && hiddenMediaKeysRef.current.length > 0
+                    ? hiddenMediaKeysRef.current
+                    : undefined;
             const dirHandle = directoryHandleRef.current;
 
             if (dirHandle) {
@@ -909,7 +1194,8 @@ export default function App() {
                     const json = buildFolderConfigJson(
                         { ...settingsRef.current },
                         overrides,
-                        rootFolderName || 'Ordner-Konfiguration'
+                        rootFolderName || 'Ordner-Konfiguration',
+                        hiddenList
                     );
                     await writeConfigToDirectory(dirHandle, FOLDER_CONFIG_FILENAME, json);
                     setFolderConfigStatus('saved');
@@ -927,7 +1213,8 @@ export default function App() {
             exportFolderConfigToJson(
                 { ...settingsRef.current },
                 overrides,
-                rootFolderName || 'Ordner-Konfiguration'
+                rootFolderName || 'Ordner-Konfiguration',
+                hiddenList
             );
             showToast('snapshow.json heruntergeladen');
         },
@@ -953,6 +1240,9 @@ export default function App() {
 
                 if (imported.themeOverrides && themes.length > 0) {
                     setThemes((prev) => applyThemeOverrides(prev, imported.themeOverrides));
+                }
+                if (imported.hiddenMediaKeys) {
+                    setHiddenMediaKeys(imported.hiddenMediaKeys);
                 }
 
                 showToast(`Preset „${imported.name}“ importiert`);
@@ -1024,6 +1314,11 @@ export default function App() {
                     e.preventDefault();
                     handleSkipTrack();
                     break;
+                case 'h':
+                case 'H':
+                    e.preventDefault();
+                    handleHideCurrentSlide();
+                    break;
                 case 'ArrowRight':
                     e.preventDefault();
                     handleNextSlide();
@@ -1076,6 +1371,7 @@ export default function App() {
     }, [
         closeOverview,
         closeSetup,
+        handleHideCurrentSlide,
         handleJumpToTheme,
         handleNextSlide,
         handlePrevSlide,
@@ -1097,7 +1393,9 @@ export default function App() {
                 transitionNonce={transitionNonce}
                 upcomingSlides={upcomingSlides}
                 settings={settings}
+                mediaDates={mediaDates}
                 isPlaying={isPlaying}
+                isStandby={isStandby}
                 isMuted={isMuted}
                 isBlackout={isBlackout}
                 cursorHidden={cursorHidden && !setupOpen && !overviewOpen}
@@ -1123,6 +1421,8 @@ export default function App() {
             <ControlBar
                 visible={isStarted && controlsVisible && !setupOpen && !overviewOpen}
                 progressPct={progressPct}
+                overallProgressPct={overallProgress.pct}
+                overallProgressLabel={overallProgress.label}
                 currentSlide={currentSlide}
                 currentTrackName={audio.currentTrackName}
                 trackPositionLabel={audio.trackPositionLabel}
@@ -1144,6 +1444,7 @@ export default function App() {
                 onNext={handleNextSlide}
                 onNextTheme={() => handleJumpToTheme(1)}
                 onSkipTrack={handleSkipTrack}
+                onHideCurrentSlide={handleHideCurrentSlide}
                 onToggleMute={toggleMute}
                 onToggleBlackout={toggleBlackout}
                 onOpenOverview={openOverview}
@@ -1179,7 +1480,9 @@ export default function App() {
                 folderConfigStatus={folderConfigStatus}
                 supportsDirectoryPicker={supportsDirectoryPicker}
                 hasWritableFolder={hasWritableFolder}
+                lastSavedFolderName={lastSavedFolder?.name ?? null}
                 themes={themes}
+                hiddenMediaKeys={hiddenMediaKeys}
                 audioFiles={audioFiles}
                 settings={settings}
                 presets={presets}
@@ -1188,12 +1491,16 @@ export default function App() {
                 onClose={closeSetup}
                 onFolderFilesSelected={handleFolderFilesSelected}
                 onOpenWritableFolder={handleOpenWritableFolder}
+                onReopenLastFolder={handleReopenLastFolder}
                 onFolderDropped={handleFolderDropped}
                 onUpdateSettings={updateSettings}
                 onToggleStripPrefix={handleToggleStripPrefix}
                 onToggleThemeEnabled={handleToggleThemeEnabled}
                 onRenameTheme={handleRenameTheme}
                 onMoveTheme={handleMoveTheme}
+                onUnhideMediaKey={handleUnhideMediaKey}
+                onUnhideAllMedia={handleUnhideAllMedia}
+                onReshuffleSlides={handleReshuffleSlides}
                 onStartOrApply={handleStartOrApply}
                 onSavePreset={handleSavePreset}
                 onLoadPreset={handleLoadPreset}

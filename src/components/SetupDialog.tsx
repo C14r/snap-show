@@ -4,6 +4,7 @@ import {
     ArrowDown,
     ArrowUp,
     BookOpen,
+    ClockCounterClockwise,
     CloudArrowUp,
     DotsSixVertical,
     FileCode,
@@ -12,6 +13,7 @@ import {
     Images,
     MusicNotes,
     Play,
+    Shuffle,
     SlidersHorizontal,
     Slideshow,
     X,
@@ -23,6 +25,7 @@ import {
     PortraitMode,
     PresentationPreset,
     PresenterKeyMode,
+    SlideShuffleMode,
     ThemeGroup,
     TitleStyle,
     TransitionStyle,
@@ -55,7 +58,9 @@ interface SetupDialogProps {
     folderConfigStatus: 'loaded' | 'saved' | 'error' | null;
     supportsDirectoryPicker: boolean;
     hasWritableFolder: boolean;
+    lastSavedFolderName: string | null;
     themes: ThemeGroup[];
+    hiddenMediaKeys: string[];
     audioFiles: AudioTrack[];
     settings: PlayerSettings;
     presets: PresentationPreset[];
@@ -64,12 +69,16 @@ interface SetupDialogProps {
     onClose: () => void;
     onFolderFilesSelected: (files: FileList) => void;
     onOpenWritableFolder: () => void;
+    onReopenLastFolder: () => void;
     onFolderDropped: (dataTransfer: DataTransfer) => void;
     onUpdateSettings: (patch: Partial<PlayerSettings>) => void;
     onToggleStripPrefix: (checked: boolean) => void;
     onToggleThemeEnabled: (id: string, enabled: boolean) => void;
     onRenameTheme: (id: string, customTitle: string) => void;
     onMoveTheme: (fromIndex: number, toIndex: number) => void;
+    onUnhideMediaKey: (key: string) => void;
+    onUnhideAllMedia: () => void;
+    onReshuffleSlides: () => void;
     onStartOrApply: (mode: 'start' | 'apply' | 'restart') => void;
     onSavePreset: (name: string, includeThemes: boolean) => void;
     onLoadPreset: (preset: PresentationPreset) => void;
@@ -87,7 +96,9 @@ export function SetupDialog({
     folderConfigStatus,
     supportsDirectoryPicker,
     hasWritableFolder,
+    lastSavedFolderName,
     themes,
+    hiddenMediaKeys,
     audioFiles,
     settings,
     presets,
@@ -96,12 +107,16 @@ export function SetupDialog({
     onClose,
     onFolderFilesSelected,
     onOpenWritableFolder,
+    onReopenLastFolder,
     onFolderDropped,
     onUpdateSettings,
     onToggleStripPrefix,
     onToggleThemeEnabled,
     onRenameTheme,
     onMoveTheme,
+    onUnhideMediaKey,
+    onUnhideAllMedia,
+    onReshuffleSlides,
     onStartOrApply,
     onSavePreset,
     onLoadPreset,
@@ -125,6 +140,14 @@ export function SetupDialog({
 
     if (!open) return null;
 
+    const hiddenSet = new Set(hiddenMediaKeys);
+
+    const hiddenMediaEntries = themes.flatMap((t) =>
+        t.items
+            .filter((item) => hiddenSet.has(item.key))
+            .map((item) => ({ key: item.key, name: item.name, themeTitle: t.customTitle || t.rawName }))
+    );
+
     const totalPhotos = themes.reduce(
         (sum, t) => sum + t.items.filter((i) => i.type === 'image').length,
         0
@@ -137,14 +160,19 @@ export function SetupDialog({
 
     const activeThemes = themes.filter((t) => t.enabled && t.items.length > 0);
     const activePhotos = activeThemes.reduce(
-        (sum, t) => sum + t.items.filter((i) => i.type === 'image').length,
+        (sum, t) => sum + t.items.filter((i) => i.type === 'image' && !hiddenSet.has(i.key)).length,
         0
     );
     const activeVideos = activeThemes.reduce(
-        (sum, t) => sum + t.items.filter((i) => i.type === 'video').length,
+        (sum, t) => sum + t.items.filter((i) => i.type === 'video' && !hiddenSet.has(i.key)).length,
         0
     );
     const activeTotalMedia = activePhotos + activeVideos;
+
+    const hasBeamerTuningChanged =
+        settings.safeAreaPct !== 0 ||
+        settings.brightnessPct !== 100 ||
+        settings.contrastPct !== 100;
 
     const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, currentIdx: number) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -383,6 +411,17 @@ export function SetupDialog({
                                     }}
                                 />
                                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                    {supportsDirectoryPicker && lastSavedFolderName && (
+                                        <button
+                                            type="button"
+                                            onClick={onReopenLastFolder}
+                                            title={`Zuletzt geöffneten Ordner „${lastSavedFolderName}“ wieder laden`}
+                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[200px]"
+                                        >
+                                            <ClockCounterClockwise size={16} weight="duotone" className="text-[#f97316] shrink-0" />
+                                            <span className="truncate">Zuletzt: {lastSavedFolderName}</span>
+                                        </button>
+                                    )}
                                     {supportsDirectoryPicker && (
                                         <button
                                             type="button"
@@ -493,6 +532,43 @@ export function SetupDialog({
                                 <p className="text-sm text-[#7c7c86] py-2">
                                     Noch keine Medien geladen. Ziehe oben einen Hauptordner hinein oder klicke auf „Ordner wählen“. Alle Details zur Ordnerstruktur findest du im Tab „Anleitung“.
                                 </p>
+                            )}
+
+                            {hiddenMediaEntries.length > 0 && (
+                                <div className="pt-3 border-t border-[#2a2a30] flex flex-col gap-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-[#d4d4dc] tabular-nums">
+                                            Ausgeblendete Medien ({hiddenMediaEntries.length})
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={onUnhideAllMedia}
+                                            className="text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors cursor-pointer"
+                                        >
+                                            Alle wieder einblenden
+                                        </button>
+                                    </div>
+                                    <div className="divide-y divide-[#2a2a30] bg-[#0f0f12] border border-[#2a2a30] rounded-lg max-h-32 overflow-y-auto setup-scroll">
+                                        {hiddenMediaEntries.map((entry) => (
+                                            <div
+                                                key={entry.key}
+                                                className="px-3 py-1.5 flex items-center justify-between gap-3 text-xs"
+                                            >
+                                                <span className="truncate text-[#c8c8d0]">
+                                                    <span className="text-[#7c7c86]">{entry.themeTitle} / </span>
+                                                    {entry.name}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onUnhideMediaKey(entry.key)}
+                                                    className="text-[#fb923c] hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+                                                >
+                                                    Einblenden
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
                             )}
                         </section>
                     )}
@@ -631,6 +707,45 @@ export function SetupDialog({
                                             className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
                                         />
                                     </label>
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                        <span>Einlass-Modus (Startbild pausiert mit Musik)</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.standbyMode}
+                                            onChange={(e) => onUpdateSettings({ standbyMode: e.target.checked })}
+                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                        />
+                                    </label>
+                                    <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
+                                        <label htmlFor="opt-slide-shuffle" className="text-xs font-medium text-[#a1a1aa]">
+                                            Zufallswiedergabe für Folien
+                                        </label>
+                                        <div className="flex items-center gap-2">
+                                            <select
+                                                id="opt-slide-shuffle"
+                                                value={settings.slideShuffle}
+                                                onChange={(e) =>
+                                                    onUpdateSettings({ slideShuffle: e.target.value as SlideShuffleMode })
+                                                }
+                                                className="flex-1 min-w-0 bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                            >
+                                                <option value="off">Aus (normale Reihenfolge)</option>
+                                                <option value="theme">Innerhalb jedes Kapitels mischen</option>
+                                                <option value="all">Alle Medien komplett mischen</option>
+                                            </select>
+                                            {settings.slideShuffle !== 'off' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={onReshuffleSlides}
+                                                    title="Reihenfolge neu mischen"
+                                                    aria-label="Reihenfolge neu mischen"
+                                                    className="h-[38px] px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] inline-flex items-center justify-center shrink-0 cursor-pointer"
+                                                >
+                                                    <Shuffle size={16} weight="duotone" className="text-[#f97316]" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
                                 </section>
                             </div>
 
@@ -810,6 +925,15 @@ export function SetupDialog({
                                         </label>
                                     )}
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                        <span>EXIF-Aufnahmedatum einblenden (JPEG)</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.showExifDate}
+                                            onChange={(e) => onUpdateSettings({ showExifDate: e.target.checked })}
+                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                        />
+                                    </label>
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
                                         <span>Ken-Burns-Effekt (ruhiges Zoomen)</span>
                                         <input
                                             type="checkbox"
@@ -818,6 +942,95 @@ export function SetupDialog({
                                             className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
                                         />
                                     </label>
+                                </section>
+
+                                <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
+                                            Beamer-Feintuning
+                                        </h3>
+                                        {hasBeamerTuningChanged && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onUpdateSettings({
+                                                        safeAreaPct: 0,
+                                                        brightnessPct: 100,
+                                                        contrastPct: 100,
+                                                    })
+                                                }
+                                                className="text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors cursor-pointer"
+                                            >
+                                                Zurücksetzen
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <div className="flex items-center justify-between text-xs">
+                                            <label htmlFor="opt-safe-area" className="font-medium text-[#a1a1aa]">
+                                                Randabstand (Overscan-Schutz)
+                                            </label>
+                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                                {settings.safeAreaPct} %
+                                            </span>
+                                        </div>
+                                        <input
+                                            id="opt-safe-area"
+                                            type="range"
+                                            min={0}
+                                            max={8}
+                                            step={0.5}
+                                            value={settings.safeAreaPct}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ safeAreaPct: parseFloat(e.target.value) })
+                                            }
+                                            className="w-full accent-[#f97316] cursor-pointer"
+                                        />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <div className="flex items-center justify-between text-xs">
+                                            <label htmlFor="opt-brightness" className="font-medium text-[#a1a1aa]">
+                                                Helligkeit
+                                            </label>
+                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                                {settings.brightnessPct} %
+                                            </span>
+                                        </div>
+                                        <input
+                                            id="opt-brightness"
+                                            type="range"
+                                            min={70}
+                                            max={140}
+                                            step={1}
+                                            value={settings.brightnessPct}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ brightnessPct: parseInt(e.target.value, 10) })
+                                            }
+                                            className="w-full accent-[#f97316] cursor-pointer"
+                                        />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <div className="flex items-center justify-between text-xs">
+                                            <label htmlFor="opt-contrast" className="font-medium text-[#a1a1aa]">
+                                                Kontrast
+                                            </label>
+                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                                {settings.contrastPct} %
+                                            </span>
+                                        </div>
+                                        <input
+                                            id="opt-contrast"
+                                            type="range"
+                                            min={70}
+                                            max={140}
+                                            step={1}
+                                            value={settings.contrastPct}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ contrastPct: parseInt(e.target.value, 10) })
+                                            }
+                                            className="w-full accent-[#f97316] cursor-pointer"
+                                        />
+                                    </div>
                                 </section>
                             </div>
                         </div>
@@ -990,6 +1203,20 @@ export function SetupDialog({
                                                 checked={settings.stageClickNav}
                                                 onChange={(e) =>
                                                     onUpdateSettings({ stageClickNav: e.target.checked })
+                                                }
+                                                className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                            />
+                                        </label>
+                                        <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                            <span>
+                                                Auto-Save für <span className="font-mono text-xs text-[#c4c4cc]">snapshow.json</span>{' '}
+                                                <span className="text-xs text-[#8e8e98]">(bei Schreibzugriff)</span>
+                                            </span>
+                                            <input
+                                                type="checkbox"
+                                                checked={settings.autoSaveFolderConfig}
+                                                onChange={(e) =>
+                                                    onUpdateSettings({ autoSaveFolderConfig: e.target.checked })
                                                 }
                                                 className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
                                             />

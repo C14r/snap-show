@@ -150,6 +150,7 @@ export function parseEntryFiles(
                 type: isVideo ? 'video' : 'image',
                 name: file.name,
                 url,
+                file: isImage ? file : undefined,
             });
         }
     }
@@ -365,6 +366,48 @@ export async function openFolderWithPicker(
     };
 }
 
+export async function readFolderFromHandle(
+    dirHandle: FileSystemDirectoryHandleLike,
+    stripPrefix: boolean
+): Promise<ParsedMediaLibrary> {
+    if (dirHandle.queryPermission) {
+        const current = await dirHandle.queryPermission({ mode: 'read' });
+        if (current !== 'granted' && dirHandle.requestPermission) {
+            // Try readwrite first so direct snapshow.json save works immediately
+            const rw = await dirHandle.requestPermission({ mode: 'readwrite' }).catch(() => 'denied' as PermissionState);
+            if (rw !== 'granted') {
+                const ro = await dirHandle.requestPermission({ mode: 'read' });
+                if (ro !== 'granted') {
+                    throw new Error('PERMISSION_DENIED');
+                }
+            }
+        }
+    }
+
+    const collected: ParsedEntryFile[] = [];
+    await traverseDirectoryHandle(dirHandle, dirHandle.name, collected);
+    return parseEntryFiles(collected, stripPrefix);
+}
+
+export async function writeConfigToDirectorySilent(
+    dirHandle: FileSystemDirectoryHandleLike,
+    filename: string,
+    jsonContent: string
+): Promise<boolean> {
+    if (dirHandle.queryPermission) {
+        const current = await dirHandle.queryPermission({ mode: 'readwrite' });
+        if (current !== 'granted') {
+            return false;
+        }
+    }
+
+    const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(jsonContent);
+    await writable.close();
+    return true;
+}
+
 export async function writeConfigToDirectory(
     dirHandle: FileSystemDirectoryHandleLike,
     filename: string,
@@ -386,9 +429,38 @@ export async function writeConfigToDirectory(
     await writable.close();
 }
 
-export function buildSequence(themes: ThemeGroup[], settings: PlayerSettings): SequenceSlide[] {
+function seededShuffle<T>(arr: T[], seed: number): T[] {
+    const out = [...arr];
+    let state = (seed >>> 0) || 1;
+    const nextRand = () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(nextRand() * (i + 1));
+        const tmp = out[i];
+        out[i] = out[j];
+        out[j] = tmp;
+    }
+    return out;
+}
+
+export function buildSequence(
+    themes: ThemeGroup[],
+    settings: PlayerSettings,
+    hiddenKeys?: Set<string>,
+    shuffleSeed = 1
+): SequenceSlide[] {
     const seq: SequenceSlide[] = [];
-    const activeThemes = themes.filter((t) => t.enabled && t.items.length > 0);
+    const activeThemes = themes
+        .filter((t) => t.enabled)
+        .map((t) => ({
+            ...t,
+            items: hiddenKeys && hiddenKeys.size > 0 ? t.items.filter((i) => !hiddenKeys.has(i.key)) : t.items,
+        }))
+        .filter((t) => t.items.length > 0);
     if (!activeThemes.length) return seq;
 
     const firstImage = activeThemes.flatMap((t) => t.items).find((i) => i.type === 'image');
@@ -409,43 +481,72 @@ export function buildSequence(themes: ThemeGroup[], settings: PlayerSettings): S
         });
     }
 
-    activeThemes.forEach((theme, tIdx) => {
-        const displayTitle = theme.customTitle.trim() || theme.rawName;
-        const pCount = theme.items.filter((i) => i.type === 'image').length;
-        const vCount = theme.items.filter((i) => i.type === 'video').length;
-        const themeFirstImg = theme.items.find((i) => i.type === 'image');
-
-        if (settings.titleEnabled) {
+    if (settings.slideShuffle === 'all') {
+        const combined = activeThemes.flatMap((theme, tIdx) => {
+            const displayTitle = theme.customTitle.trim() || theme.rawName;
+            return theme.items.map((media) => ({ media, themeId: theme.id, themeIndex: tIdx, themeTitle: displayTitle }));
+        });
+        const shuffled = seededShuffle(combined, shuffleSeed);
+        shuffled.forEach((entry, idx) => {
             seq.push({
-                slideKey: `title:${theme.id}`,
-                type: 'title',
-                title: displayTitle,
-                photoCount: pCount,
-                videoCount: vCount,
-                bgUrl: themeFirstImg ? themeFirstImg.url : '',
-                themeId: theme.id,
-                themeIndex: tIdx,
-                themeTitle: displayTitle,
-                durationMs: settings.titleDuration * 1000,
-            });
-        }
-
-        theme.items.forEach((media, mIdx) => {
-            seq.push({
-                slideKey: media.key,
-                type: media.type,
-                url: media.url,
-                name: media.name,
-                durationSec: media.durationSec,
-                themeId: theme.id,
-                themeIndex: tIdx,
-                themeTitle: displayTitle,
-                mediaNumber: mIdx + 1,
-                mediaTotal: theme.items.length,
+                slideKey: entry.media.key,
+                type: entry.media.type,
+                url: entry.media.url,
+                name: entry.media.name,
+                durationSec: entry.media.durationSec,
+                exifDate: entry.media.exifDate,
+                themeId: entry.themeId,
+                themeIndex: entry.themeIndex,
+                themeTitle: entry.themeTitle,
+                mediaNumber: idx + 1,
+                mediaTotal: shuffled.length,
                 durationMs: settings.slideDuration * 1000,
             });
         });
-    });
+    } else {
+        activeThemes.forEach((theme, tIdx) => {
+            const displayTitle = theme.customTitle.trim() || theme.rawName;
+            const orderedItems =
+                settings.slideShuffle === 'theme'
+                    ? seededShuffle(theme.items, shuffleSeed + tIdx * 997)
+                    : theme.items;
+            const pCount = orderedItems.filter((i) => i.type === 'image').length;
+            const vCount = orderedItems.filter((i) => i.type === 'video').length;
+            const themeFirstImg = orderedItems.find((i) => i.type === 'image');
+
+            if (settings.titleEnabled) {
+                seq.push({
+                    slideKey: `title:${theme.id}`,
+                    type: 'title',
+                    title: displayTitle,
+                    photoCount: pCount,
+                    videoCount: vCount,
+                    bgUrl: themeFirstImg ? themeFirstImg.url : '',
+                    themeId: theme.id,
+                    themeIndex: tIdx,
+                    themeTitle: displayTitle,
+                    durationMs: settings.titleDuration * 1000,
+                });
+            }
+
+            orderedItems.forEach((media, mIdx) => {
+                seq.push({
+                    slideKey: media.key,
+                    type: media.type,
+                    url: media.url,
+                    name: media.name,
+                    durationSec: media.durationSec,
+                    exifDate: media.exifDate,
+                    themeId: theme.id,
+                    themeIndex: tIdx,
+                    themeTitle: displayTitle,
+                    mediaNumber: mIdx + 1,
+                    mediaTotal: orderedItems.length,
+                    durationMs: settings.slideDuration * 1000,
+                });
+            });
+        });
+    }
 
     if (settings.outroEnabled) {
         const outroTitle = settings.outroTitle.trim() || 'Vielen Dank!';
@@ -474,16 +575,25 @@ const DEFAULT_UNKNOWN_VIDEO_ESTIMATE_SEC = 15;
 export function estimateTotalDurationSec(
     themes: ThemeGroup[],
     settings: PlayerSettings,
-    videoDurations: Record<string, number>
+    videoDurations: Record<string, number>,
+    hiddenKeys?: Set<string>
 ): number {
-    const activeThemes = themes.filter((t) => t.enabled && t.items.length > 0);
+    const activeThemes = themes
+        .filter((t) => t.enabled)
+        .map((t) => ({
+            ...t,
+            items: hiddenKeys && hiddenKeys.size > 0 ? t.items.filter((i) => !hiddenKeys.has(i.key)) : t.items,
+        }))
+        .filter((t) => t.items.length > 0);
     if (!activeThemes.length) return 0;
 
     let total = 0;
     if (settings.introEnabled) total += settings.introDuration;
 
     for (const theme of activeThemes) {
-        if (settings.titleEnabled) total += settings.titleDuration;
+        if (settings.titleEnabled && settings.slideShuffle !== 'all') {
+            total += settings.titleDuration;
+        }
         for (const item of theme.items) {
             if (item.type === 'image') {
                 total += settings.slideDuration;
@@ -502,6 +612,19 @@ export function estimateTotalDurationSec(
 
     if (settings.outroEnabled) total += settings.outroDuration;
     return total;
+}
+
+export function formatRemainingTime(totalSeconds: number): string {
+    const secs = Math.max(0, Math.round(totalSeconds));
+    if (secs < 60) return `noch ca. ${secs} Sek.`;
+    const mins = Math.floor(secs / 60);
+    const remSecs = secs % 60;
+    if (mins >= 60) {
+        const hrs = Math.floor(mins / 60);
+        const remMins = mins % 60;
+        return remMins > 0 ? `noch ca. ${hrs} Std. ${remMins} Min.` : `noch ca. ${hrs} Std.`;
+    }
+    return `noch ca. ${mins}:${String(remSecs).padStart(2, '0')} Min.`;
 }
 
 export function formatDurationEstimate(totalSeconds: number): string {

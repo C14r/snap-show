@@ -80,6 +80,13 @@ export interface ParsedFolderConfig {
     name?: string;
     settings: Partial<PlayerSettings>;
     themeOverrides?: ThemePresetOverride[];
+    hiddenMediaKeys?: string[];
+}
+
+function sanitizeHiddenMediaKeys(raw: unknown): string[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const valid = raw.filter((item): item is string => typeof item === 'string' && item.length > 0);
+    return valid.length > 0 ? Array.from(new Set(valid)) : undefined;
 }
 
 function sanitizeSettingsPatch(raw: unknown): Partial<PlayerSettings> {
@@ -120,7 +127,8 @@ function sanitizeThemeOverrides(raw: unknown): ThemePresetOverride[] | undefined
 export function buildFolderConfigJson(
     settings: PlayerSettings,
     themeOverrides?: ThemePresetOverride[],
-    name = 'Ordner-Konfiguration'
+    name = 'Ordner-Konfiguration',
+    hiddenMediaKeys?: string[]
 ): string {
     const payload = {
         app: 'SnapShow',
@@ -131,6 +139,7 @@ export function buildFolderConfigJson(
             savedAt: new Date().toISOString(),
             settings,
             ...(themeOverrides && themeOverrides.length > 0 ? { themeOverrides } : {}),
+            ...(hiddenMediaKeys && hiddenMediaKeys.length > 0 ? { hiddenMediaKeys } : {}),
         },
     };
 
@@ -140,9 +149,10 @@ export function buildFolderConfigJson(
 export function exportFolderConfigToJson(
     settings: PlayerSettings,
     themeOverrides?: ThemePresetOverride[],
-    name = 'Ordner-Konfiguration'
+    name = 'Ordner-Konfiguration',
+    hiddenMediaKeys?: string[]
 ): void {
-    const json = buildFolderConfigJson(settings, themeOverrides, name);
+    const json = buildFolderConfigJson(settings, themeOverrides, name, hiddenMediaKeys);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -174,13 +184,14 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
 
     const settings = sanitizeSettingsPatch(rawSettings);
     const themeOverrides = sanitizeThemeOverrides(candidate.themeOverrides);
+    const hiddenMediaKeys = sanitizeHiddenMediaKeys(candidate.hiddenMediaKeys);
     const name = typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name.trim() : undefined;
 
-    if (Object.keys(settings).length === 0 && !themeOverrides) {
+    if (Object.keys(settings).length === 0 && !themeOverrides && !hiddenMediaKeys) {
         throw new Error('Keine gültigen Einstellungen in snapshow.json');
     }
 
-    return { name, settings, themeOverrides };
+    return { name, settings, themeOverrides, hiddenMediaKeys };
 }
 
 export async function importPresetFromFile(file: File): Promise<PresentationPreset> {
@@ -202,5 +213,6 @@ export async function importPresetFromFile(file: File): Promise<PresentationPres
         savedAt: candidate.savedAt || new Date().toISOString(),
         settings: { ...DEFAULT_SETTINGS, ...sanitizeSettingsPatch(candidate.settings) },
         themeOverrides: sanitizeThemeOverrides(candidate.themeOverrides),
+        hiddenMediaKeys: sanitizeHiddenMediaKeys(candidate.hiddenMediaKeys),
     };
 }

@@ -7,7 +7,9 @@ interface StageProps {
     transitionNonce: number;
     upcomingSlides: SequenceSlide[];
     settings: PlayerSettings;
+    mediaDates: Record<string, string>;
     isPlaying: boolean;
+    isStandby: boolean;
     isMuted: boolean;
     isBlackout: boolean;
     cursorHidden: boolean;
@@ -30,7 +32,9 @@ export function Stage({
     transitionNonce,
     upcomingSlides,
     settings,
+    mediaDates,
     isPlaying,
+    isStandby,
     isMuted,
     isBlackout,
     cursorHidden,
@@ -184,10 +188,25 @@ export function Stage({
 
         const showCaption =
             settings.captionMode !== 'off' && (item.type === 'image' || item.type === 'video');
+        const exifDate =
+            settings.showExifDate && item.type === 'image'
+                ? mediaDates[item.slideKey] || item.exifDate || ''
+                : '';
+        const showOverlay =
+            (item.type === 'image' || item.type === 'video') && (showCaption || !!exifDate);
 
         const cleanedFilename = item.name
             ? cleanFilenameTitle(item.name, settings.captionStripPrefix)
             : '';
+
+        const safeAreaInset = settings.safeAreaPct > 0 ? `${settings.safeAreaPct}%` : undefined;
+        const hasToneFilter = settings.brightnessPct !== 100 || settings.contrastPct !== 100;
+        const mediaFilterStyle = hasToneFilter
+            ? { filter: `brightness(${settings.brightnessPct}%) contrast(${settings.contrastPct}%)` }
+            : undefined;
+        const safeAreaFrameStyle = safeAreaInset
+            ? { inset: safeAreaInset }
+            : undefined;
 
         if (item.type === 'intro' || item.type === 'title' || item.type === 'outro') {
             const isIntro = item.type === 'intro';
@@ -260,13 +279,17 @@ export function Stage({
                             className="absolute -inset-10 w-[calc(100%+80px)] h-[calc(100%+80px)] object-cover blur-[36px] brightness-[0.38] saturate-115 scale-108 pointer-events-none"
                         />
                     )}
-                    <div className="relative z-10 w-full h-full flex items-center justify-center overflow-hidden">
+                    <div
+                        className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden"
+                        style={safeAreaFrameStyle}
+                    >
                         <video
                             ref={isCurrentActive ? videoElRef : undefined}
                             src={item.url}
                             preload="auto"
                             playsInline
                             muted={isMuted || settings.videoAudioMode === 'mute'}
+                            style={mediaFilterStyle}
                             className="w-full h-full object-contain block"
                             onTimeUpdate={(e) => {
                                 if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
@@ -306,17 +329,24 @@ export function Stage({
                         />
                     </div>
 
-                    {showCaption && cleanedFilename && (
+                    {showOverlay && (cleanedFilename || exifDate) && (
                         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
                             <div className="text-left max-w-4xl">
-                                {settings.captionMode === 'chapter_filename' && (
+                                {showCaption && settings.captionMode === 'chapter_filename' && (
                                     <div className="text-xs md:text-sm font-medium text-[#d4d4dc] tracking-wide mb-0.5">
                                         {item.themeTitle}
                                     </div>
                                 )}
-                                <div className="text-base md:text-xl font-medium text-white/95 truncate drop-shadow-sm">
-                                    {cleanedFilename}
-                                </div>
+                                {showCaption && cleanedFilename && (
+                                    <div className="text-base md:text-xl font-medium text-white/95 truncate drop-shadow-sm">
+                                        {cleanedFilename}
+                                    </div>
+                                )}
+                                {exifDate && (
+                                    <div className="text-xs md:text-sm text-[#d4d4dc]/90 tabular-nums mt-0.5">
+                                        {exifDate}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
@@ -334,29 +364,40 @@ export function Stage({
                         aria-hidden="true"
                     />
                 )}
-                <div className="relative z-10 w-full h-full flex items-center justify-center overflow-hidden">
+                <div
+                    className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden"
+                    style={safeAreaFrameStyle}
+                >
                     {item.url && (
                         <img
                             src={item.url}
                             alt={cleanedFilename || item.name || 'Foto'}
                             referrerPolicy="no-referrer"
+                            style={mediaFilterStyle}
                             className="slide-img w-full h-full object-contain block origin-center will-change-transform"
                             draggable={false}
                         />
                     )}
                 </div>
 
-                {showCaption && cleanedFilename && (
+                {showOverlay && (cleanedFilename || exifDate) && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
                         <div className="text-left max-w-4xl">
-                            {settings.captionMode === 'chapter_filename' && (
+                            {showCaption && settings.captionMode === 'chapter_filename' && (
                                 <div className="text-xs md:text-sm font-medium text-[#d4d4dc] tracking-wide mb-0.5">
                                     {item.themeTitle}
                                 </div>
                             )}
-                            <div className="text-base md:text-xl font-medium text-white/95 truncate drop-shadow-sm">
-                                {cleanedFilename}
-                            </div>
+                            {showCaption && cleanedFilename && (
+                                <div className="text-base md:text-xl font-medium text-white/95 truncate drop-shadow-sm">
+                                    {cleanedFilename}
+                                </div>
+                            )}
+                            {exifDate && (
+                                <div className="text-xs md:text-sm text-[#d4d4dc]/90 tabular-nums mt-0.5">
+                                    {exifDate}
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
@@ -438,6 +479,13 @@ export function Stage({
                     isBlackout ? 'opacity-100' : 'opacity-0'
                 }`}
             />
+
+            {/* Subtle Einlass-Modus hint until show is started */}
+            {isStandby && !isBlackout && (
+                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center px-5 py-2 rounded-full bg-black/55 border border-white/10 backdrop-blur-md text-xs md:text-sm text-[#e4e4e7]">
+                    Einlass-Modus · <strong className="text-white font-semibold">Leertaste</strong> startet die Präsentation
+                </div>
+            )}
 
             {/* Silent background video preloader for smoother projector transitions */}
             {nextVideoUrl && nextVideoUrl !== slide?.url && (

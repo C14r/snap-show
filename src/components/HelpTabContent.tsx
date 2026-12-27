@@ -10,6 +10,7 @@ export function HelpTabContent() {
         { key: 'B', action: 'Blackout: Leinwand sanft schwarz schalten & pausieren' },
         { key: 'G', action: 'Folien- und Kapitelübersicht öffnen oder schließen' },
         { key: 'S', action: 'Nächsten Musiktitel aus der Playlist abspielen' },
+        { key: 'H', action: 'Aktuelles Bild/Video aus der Show ausblenden (in „Medien“ wiederherstellbar)' },
         { key: 'F', action: 'Vollbildmodus aktivieren oder beenden' },
         { key: 'M', action: 'Gesamten Ton stumm schalten oder aktivieren' },
         { key: 'E', action: 'Einstellungen öffnen oder schließen' },
@@ -145,7 +146,7 @@ export function HelpTabContent() {
                     </div>
                     <div className="py-2.5 pb-0">
                         <span className="font-semibold text-[#f4f4f5]">Datenschutz &amp; Presets: </span>
-                        Sämtliche Fotos, Videos und Musikdateien werden ausschließlich lokal in deinem Browser verarbeitet und nirgendwo hochgeladen. Gespeicherte Presets sichern nur deine Einstellungen (und auf Wunsch Kapitel-Titel/Reihenfolge) – niemals Mediendateien.
+                        Sämtliche Fotos, Videos, EXIF-Daten und Musikdateien werden ausschließlich lokal in deinem Browser verarbeitet und nirgendwo hochgeladen. Mit <span className="font-mono text-xs text-[#e4e4e7]">snapshow.json</span> speicherst du Einstellungen, Kapitel-Titel und ausgeblendete Medien direkt im Präsentationsordner (in Chrome/Edge optional per Auto-Save).
                     </div>
                 </div>
             </section>

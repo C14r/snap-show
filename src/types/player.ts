@@ -4,6 +4,7 @@ export type PortraitMode = 'blur' | 'black';
 export type VideoAudioMode = 'duck' | 'pause' | 'mute';
 export type CaptionMode = 'off' | 'filename' | 'chapter_filename';
 export type PresenterKeyMode = 'slide' | 'theme';
+export type SlideShuffleMode = 'off' | 'theme' | 'all';
 
 export interface PlayerSettings {
     stripPrefix: boolean;
@@ -37,6 +38,13 @@ export interface PlayerSettings {
     videoAudioMode: VideoAudioMode;
     videoMaxDuration: number;
     duckLevel: number;
+    slideShuffle: SlideShuffleMode;
+    standbyMode: boolean;
+    showExifDate: boolean;
+    safeAreaPct: number;
+    brightnessPct: number;
+    contrastPct: number;
+    autoSaveFolderConfig: boolean;
 }
 
 export interface MediaItem {
@@ -44,6 +52,8 @@ export interface MediaItem {
     type: 'image' | 'video';
     name: string;
     url: string;
+    file?: File;
+    exifDate?: string;
     durationSec?: number;
 }
 
@@ -76,6 +86,7 @@ export interface SequenceSlide {
     themeTitle: string;
     mediaNumber?: number;
     mediaTotal?: number;
+    exifDate?: string;
     durationMs: number;
 }
 
@@ -92,6 +103,7 @@ export interface PresentationPreset {
     savedAt: string;
     settings: PlayerSettings;
     themeOverrides?: ThemePresetOverride[];
+    hiddenMediaKeys?: string[];
 }
 
 export const STORAGE_KEY = 'beamer_foto_player_settings_v3';
@@ -135,4 +147,11 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     videoAudioMode: 'duck',
     videoMaxDuration: 0,
     duckLevel: 15,
+    slideShuffle: 'off',
+    standbyMode: false,
+    showExifDate: false,
+    safeAreaPct: 0,
+    brightnessPct: 100,
+    contrastPct: 100,
+    autoSaveFolderConfig: false,
 };
