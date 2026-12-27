@@ -1,0 +1,138 @@
+export type TitleStyle = 'accent' | 'background' | 'minimal';
+export type TransitionStyle = 'crossfade' | 'zoom' | 'slide' | 'cut';
+export type PortraitMode = 'blur' | 'black';
+export type VideoAudioMode = 'duck' | 'pause' | 'mute';
+export type CaptionMode = 'off' | 'filename' | 'chapter_filename';
+export type PresenterKeyMode = 'slide' | 'theme';
+
+export interface PlayerSettings {
+    stripPrefix: boolean;
+    introEnabled: boolean;
+    introTitle: string;
+    introSubtitle: string;
+    introDuration: number;
+    outroEnabled: boolean;
+    outroTitle: string;
+    outroSubtitle: string;
+    outroDuration: number;
+    showLoop: boolean;
+    titleEnabled: boolean;
+    titleStyle: TitleStyle;
+    titleDuration: number;
+    titleCount: boolean;
+    slideDuration: number;
+    transDuration: number;
+    transStyle: TransitionStyle;
+    portraitMode: PortraitMode;
+    kenBurns: boolean;
+    captionMode: CaptionMode;
+    captionStripPrefix: boolean;
+    presenterKeyMode: PresenterKeyMode;
+    stageClickNav: boolean;
+    wakeLockEnabled: boolean;
+    volume: number;
+    audioShuffle: boolean;
+    audioLoop: boolean;
+    audioFade: boolean;
+    videoAudioMode: VideoAudioMode;
+    videoMaxDuration: number;
+    duckLevel: number;
+}
+
+export interface MediaItem {
+    key: string;
+    type: 'image' | 'video';
+    name: string;
+    url: string;
+    durationSec?: number;
+}
+
+export interface ThemeGroup {
+    id: string;
+    rawName: string;
+    customTitle: string;
+    enabled: boolean;
+    items: MediaItem[];
+}
+
+export interface AudioTrack {
+    name: string;
+    url: string;
+}
+
+export interface SequenceSlide {
+    slideKey: string;
+    type: 'intro' | 'title' | 'image' | 'video' | 'outro';
+    title?: string;
+    subtitle?: string;
+    url?: string;
+    name?: string;
+    bgUrl?: string;
+    photoCount?: number;
+    videoCount?: number;
+    durationSec?: number;
+    themeId: string;
+    themeIndex: number;
+    themeTitle: string;
+    mediaNumber?: number;
+    mediaTotal?: number;
+    durationMs: number;
+}
+
+export interface ThemePresetOverride {
+    rawName: string;
+    customTitle: string;
+    enabled: boolean;
+    order: number;
+}
+
+export interface PresentationPreset {
+    id: string;
+    name: string;
+    savedAt: string;
+    settings: PlayerSettings;
+    themeOverrides?: ThemePresetOverride[];
+}
+
+export const STORAGE_KEY = 'beamer_foto_player_settings_v3';
+export const PRESETS_STORAGE_KEY = 'beamer_foto_player_presets_v1';
+
+export const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif']);
+export const VIDEO_EXTS = new Set(['mp4', 'webm', 'mov']);
+export const AUDIO_EXTS = new Set(['mp3', 'm4a', 'wav', 'ogg', 'flac']);
+export const AUDIO_FOLDER_NAMES = new Set(['musik', 'music', 'audio']);
+export const FOLDER_CONFIG_FILENAME = 'snapshow.json';
+
+export const DEFAULT_SETTINGS: PlayerSettings = {
+    stripPrefix: true,
+    introEnabled: true,
+    introTitle: 'Unsere Präsentation',
+    introSubtitle: 'Die schönsten Momente',
+    introDuration: 5,
+    outroEnabled: false,
+    outroTitle: 'Vielen Dank!',
+    outroSubtitle: 'Schön, dass ihr dabei wart',
+    outroDuration: 6,
+    showLoop: true,
+    titleEnabled: true,
+    titleStyle: 'accent',
+    titleDuration: 4,
+    titleCount: true,
+    slideDuration: 6,
+    transDuration: 0.9,
+    transStyle: 'crossfade',
+    portraitMode: 'blur',
+    kenBurns: true,
+    captionMode: 'off',
+    captionStripPrefix: true,
+    presenterKeyMode: 'slide',
+    stageClickNav: true,
+    wakeLockEnabled: true,
+    volume: 75,
+    audioShuffle: false,
+    audioLoop: true,
+    audioFade: true,
+    videoAudioMode: 'duck',
+    videoMaxDuration: 0,
+    duckLevel: 15,
+};

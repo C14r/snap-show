@@ -1,0 +1,456 @@
+import { useEffect, useRef, useState } from 'react';
+import { PlayerSettings, SequenceSlide } from '../types/player';
+import { cleanFilenameTitle, formatMediaCount } from '../utils/mediaLoader';
+
+interface StageProps {
+    slide: SequenceSlide | null;
+    transitionNonce: number;
+    upcomingSlides: SequenceSlide[];
+    settings: PlayerSettings;
+    isPlaying: boolean;
+    isMuted: boolean;
+    isBlackout: boolean;
+    cursorHidden: boolean;
+    onProgressChange: (pct: number) => void;
+    onAdvanceSlide: () => void;
+    onPrevSlide: () => void;
+    onNextSlide: () => void;
+    onToggleFullscreen: () => void;
+    onVideoError: () => void;
+}
+
+interface LayerState {
+    id: string;
+    slide: SequenceSlide;
+    kenBurnsDir: 'in' | 'out';
+}
+
+export function Stage({
+    slide,
+    transitionNonce,
+    upcomingSlides,
+    settings,
+    isPlaying,
+    isMuted,
+    isBlackout,
+    cursorHidden,
+    onProgressChange,
+    onAdvanceSlide,
+    onPrevSlide,
+    onNextSlide,
+    onToggleFullscreen,
+    onVideoError,
+}: StageProps) {
+    const [slotA, setSlotA] = useState<LayerState | null>(null);
+    const [slotB, setSlotB] = useState<LayerState | null>(null);
+    const [activeSlot, setActiveSlot] = useState<'a' | 'b'>('a');
+    const [exitingSlot, setExitingSlot] = useState<'a' | 'b' | null>(null);
+
+    const lastNonceRef = useRef<number>(-1);
+    const kenBurnsToggleRef = useRef<boolean>(true);
+    const activeSlotRef = useRef<'a' | 'b'>('a');
+    const advancedForLayerRef = useRef<string>('');
+    const videoElRef = useRef<HTMLVideoElement | null>(null);
+    const videoBgElRef = useRef<HTMLVideoElement | null>(null);
+    const activeVideoLayerIdRef = useRef<string>('');
+    const clickTimerRef = useRef<number | null>(null);
+
+    const onAdvanceRef = useRef(onAdvanceSlide);
+    const onProgressRef = useRef(onProgressChange);
+    const onVideoErrorRef = useRef(onVideoError);
+    const isPlayingRef = useRef(isPlaying);
+    const maxDurationRef = useRef(settings.videoMaxDuration);
+
+    useEffect(() => {
+        return () => {
+            if (clickTimerRef.current !== null) {
+                window.clearTimeout(clickTimerRef.current);
+            }
+        };
+    }, []);
+
+    onAdvanceRef.current = onAdvanceSlide;
+    onProgressRef.current = onProgressChange;
+    onVideoErrorRef.current = onVideoError;
+    isPlayingRef.current = isPlaying;
+    maxDurationRef.current = settings.videoMaxDuration;
+
+    // Swap double-buffer layers on slide change; update active layer in-place when preserving position
+    useEffect(() => {
+        if (!slide) {
+            setSlotA(null);
+            setSlotB(null);
+            setExitingSlot(null);
+            return;
+        }
+
+        if (lastNonceRef.current === transitionNonce) {
+            // Same slide kept across settings update -> refresh slide metadata without re-triggering animation
+            if (activeSlotRef.current === 'a') {
+                setSlotA((prev) => (prev ? { ...prev, slide } : prev));
+            } else {
+                setSlotB((prev) => (prev ? { ...prev, slide } : prev));
+            }
+            return;
+        }
+
+        lastNonceRef.current = transitionNonce;
+        const prevSlot = activeSlotRef.current;
+        const nextSlot: 'a' | 'b' = prevSlot === 'a' ? 'b' : 'a';
+        const nextDir: 'in' | 'out' = kenBurnsToggleRef.current ? 'in' : 'out';
+        kenBurnsToggleRef.current = !kenBurnsToggleRef.current;
+
+        const newLayer: LayerState = {
+            id: `${transitionNonce}:${slide.slideKey}`,
+            slide,
+            kenBurnsDir: nextDir,
+        };
+
+        if (nextSlot === 'a') {
+            setSlotA(newLayer);
+        } else {
+            setSlotB(newLayer);
+        }
+
+        // Wait two animation frames so the browser paints the starting transform/opacity before transitioning
+        let raf2 = 0;
+        const raf1 = window.requestAnimationFrame(() => {
+            raf2 = window.requestAnimationFrame(() => {
+                activeSlotRef.current = nextSlot;
+                setActiveSlot(nextSlot);
+                setExitingSlot(prevSlot);
+            });
+        });
+
+        return () => {
+            window.cancelAnimationFrame(raf1);
+            if (raf2) window.cancelAnimationFrame(raf2);
+        };
+    }, [slide, transitionNonce]);
+
+    // Synchronize video playback, mute, and blurred background mirror video
+    useEffect(() => {
+        const activeLayer = activeSlot === 'a' ? slotA : slotB;
+        const isVideo = activeLayer?.slide.type === 'video';
+        const video = videoElRef.current;
+        const bgVideo = videoBgElRef.current;
+
+        if (!isVideo || !video) {
+            activeVideoLayerIdRef.current = '';
+            return;
+        }
+
+        activeVideoLayerIdRef.current = activeLayer.id;
+        const shouldMuteVideo = isMuted || settings.videoAudioMode === 'mute';
+        video.muted = shouldMuteVideo;
+        video.volume = shouldMuteVideo ? 0 : 1;
+
+        if (isPlaying) {
+            if (bgVideo && Math.abs(bgVideo.currentTime - video.currentTime) > 0.25) {
+                try {
+                    bgVideo.currentTime = video.currentTime;
+                } catch {
+                    // Ignore seek errors before metadata is loaded
+                }
+            }
+            video.play().catch(() => {});
+            bgVideo?.play().catch(() => {});
+        } else {
+            video.pause();
+            bgVideo?.pause();
+        }
+    }, [activeSlot, slotA, slotB, isPlaying, isMuted, settings.videoAudioMode]);
+
+    // Preload next 2 images via Image()
+    useEffect(() => {
+        const imagesToPreload = upcomingSlides
+            .filter((s) => s.type === 'image' && s.url)
+            .slice(0, 2);
+
+        imagesToPreload.forEach((item) => {
+            if (!item.url) return;
+            const img = new Image();
+            img.src = item.url;
+        });
+    }, [upcomingSlides]);
+
+    // Find next upcoming video within next 3 slides for background buffering
+    const nextVideoUrl = upcomingSlides.slice(0, 3).find((s) => s.type === 'video' && s.url)?.url ?? null;
+
+    const renderLayerContent = (layer: LayerState, isCurrentActive: boolean) => {
+        const item = layer.slide;
+        const isVideoLayer = item.type === 'video';
+        const useBlur = settings.portraitMode === 'blur';
+
+        const showCaption =
+            settings.captionMode !== 'off' && (item.type === 'image' || item.type === 'video');
+
+        const cleanedFilename = item.name
+            ? cleanFilenameTitle(item.name, settings.captionStripPrefix)
+            : '';
+
+        if (item.type === 'intro' || item.type === 'title' || item.type === 'outro') {
+            const isIntro = item.type === 'intro';
+            const isOutro = item.type === 'outro';
+            const style = settings.titleStyle;
+            const subtitleText =
+                isIntro || isOutro
+                    ? item.subtitle || ''
+                    : settings.titleCount
+                        ? formatMediaCount(item.photoCount ?? 0, item.videoCount ?? 0)
+                        : '';
+
+            return (
+                <div className="relative w-full h-full flex flex-col items-center justify-center text-center px-[8vw] bg-[#09090b] overflow-hidden">
+                    {style === 'background' && item.bgUrl && (
+                        <>
+                            <div
+                                className="absolute -inset-8 bg-cover bg-center blur-[24px] brightness-[0.28] saturate-110 scale-110"
+                                style={{ backgroundImage: `url("${item.bgUrl}")` }}
+                            />
+                            <div
+                                className="absolute inset-0"
+                                style={{
+                                    background:
+                                        'radial-gradient(circle at center, rgba(9,9,11,0.28) 0%, rgba(9,9,11,0.86) 100%)',
+                                }}
+                            />
+                        </>
+                    )}
+
+                    <div className="relative z-10 max-w-5xl flex flex-col items-center gap-4">
+                        {(isIntro || isOutro) && (
+                            <p className="text-sm md:text-base font-medium tracking-[0.18em] text-[#f97316]">
+                                {isIntro ? 'Präsentation' : 'Ende'}
+                            </p>
+                        )}
+                        <h2
+                            className="font-display font-bold tracking-tight text-white leading-[1.06] text-balance"
+                            style={{ fontSize: 'clamp(2.4rem, 6.2vw, 5.6rem)' }}
+                        >
+                            {item.title}
+                        </h2>
+                        {style === 'accent' && (
+                            <div className="w-24 h-1 rounded-full bg-[#f97316] my-1" aria-hidden="true" />
+                        )}
+                        {subtitleText && (
+                            <p
+                                className="text-[#b4b4bd] font-normal max-w-2xl leading-relaxed text-balance"
+                                style={{ fontSize: 'clamp(1.05rem, 2.2vw, 1.55rem)' }}
+                            >
+                                {subtitleText}
+                            </p>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        if (isVideoLayer) {
+            return (
+                <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-[#09090b]">
+                    {useBlur && item.url && (
+                        <video
+                            ref={isCurrentActive ? videoBgElRef : undefined}
+                            src={item.url}
+                            preload="auto"
+                            muted
+                            playsInline
+                            aria-hidden="true"
+                            className="absolute -inset-10 w-[calc(100%+80px)] h-[calc(100%+80px)] object-cover blur-[36px] brightness-[0.38] saturate-115 scale-108 pointer-events-none"
+                        />
+                    )}
+                    <div className="relative z-10 w-full h-full flex items-center justify-center overflow-hidden">
+                        <video
+                            ref={isCurrentActive ? videoElRef : undefined}
+                            src={item.url}
+                            preload="auto"
+                            playsInline
+                            muted={isMuted || settings.videoAudioMode === 'mute'}
+                            className="w-full h-full object-contain block"
+                            onTimeUpdate={(e) => {
+                                if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
+                                const v = e.currentTarget;
+                                const limit = maxDurationRef.current;
+                                const effectiveMax = limit > 0 ? limit : v.duration;
+                                if (effectiveMax && Number.isFinite(effectiveMax) && effectiveMax > 0) {
+                                    onProgressRef.current(Math.min(100, (v.currentTime / effectiveMax) * 100));
+                                }
+                                if (
+                                    limit > 0 &&
+                                    v.currentTime >= limit &&
+                                    isPlayingRef.current &&
+                                    advancedForLayerRef.current !== layer.id
+                                ) {
+                                    advancedForLayerRef.current = layer.id;
+                                    onAdvanceRef.current();
+                                }
+                            }}
+                            onEnded={() => {
+                                if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
+                                if (isPlayingRef.current && advancedForLayerRef.current !== layer.id) {
+                                    advancedForLayerRef.current = layer.id;
+                                    onAdvanceRef.current();
+                                }
+                            }}
+                            onError={() => {
+                                if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
+                                if (advancedForLayerRef.current !== layer.id) {
+                                    advancedForLayerRef.current = layer.id;
+                                    onVideoErrorRef.current();
+                                    if (isPlayingRef.current) {
+                                        onAdvanceRef.current();
+                                    }
+                                }
+                            }}
+                        />
+                    </div>
+
+                    {showCaption && cleanedFilename && (
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
+                            <div className="text-left max-w-4xl">
+                                {settings.captionMode === 'chapter_filename' && (
+                                    <div className="text-xs md:text-sm font-medium text-[#d4d4dc] tracking-wide mb-0.5">
+                                        {item.themeTitle}
+                                    </div>
+                                )}
+                                <div className="text-base md:text-xl font-medium text-white/95 truncate drop-shadow-sm">
+                                    {cleanedFilename}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // Image slide
+        return (
+            <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-[#09090b]">
+                {useBlur && item.url && (
+                    <div
+                        className="absolute -inset-10 bg-cover bg-center blur-[36px] brightness-[0.38] saturate-115 scale-108"
+                        style={{ backgroundImage: `url("${item.url}")` }}
+                        aria-hidden="true"
+                    />
+                )}
+                <div className="relative z-10 w-full h-full flex items-center justify-center overflow-hidden">
+                    {item.url && (
+                        <img
+                            src={item.url}
+                            alt={cleanedFilename || item.name || 'Foto'}
+                            referrerPolicy="no-referrer"
+                            className="slide-img w-full h-full object-contain block origin-center will-change-transform"
+                            draggable={false}
+                        />
+                    )}
+                </div>
+
+                {showCaption && cleanedFilename && (
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-20 pb-8 px-10 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
+                        <div className="text-left max-w-4xl">
+                            {settings.captionMode === 'chapter_filename' && (
+                                <div className="text-xs md:text-sm font-medium text-[#d4d4dc] tracking-wide mb-0.5">
+                                    {item.themeTitle}
+                                </div>
+                            )}
+                            <div className="text-base md:text-xl font-medium text-white/95 truncate drop-shadow-sm">
+                                {cleanedFilename}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    const getLayerClass = (slot: 'a' | 'b', layer: LayerState | null) => {
+        const classes = ['slide-layer'];
+        if (activeSlot === slot && layer) classes.push('is-active');
+        else if (exitingSlot === slot && layer) classes.push('is-exiting');
+        if (settings.kenBurns && layer?.slide.type === 'image') {
+            classes.push(layer.kenBurnsDir === 'in' ? 'ken-burns-in' : 'ken-burns-out');
+        }
+        return classes.join(' ');
+    };
+
+    const stageClasses = [
+        'fixed inset-0 w-screen h-screen bg-[#09090b] overflow-hidden select-none',
+        `trans-${settings.transStyle}`,
+        !isPlaying ? 'stage-paused' : '',
+        cursorHidden ? 'cursor-none' : '',
+    ]
+        .filter(Boolean)
+        .join(' ');
+
+    const handleStageClick = (e: React.MouseEvent<HTMLElement>) => {
+        if (!slide || isBlackout || !settings.stageClickNav) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const relX = (e.clientX - rect.left) / Math.max(rect.width, 1);
+
+        if (clickTimerRef.current !== null) {
+            window.clearTimeout(clickTimerRef.current);
+        }
+
+        clickTimerRef.current = window.setTimeout(() => {
+            clickTimerRef.current = null;
+            if (relX < 0.35) {
+                onPrevSlide();
+            } else if (relX > 0.65) {
+                onNextSlide();
+            }
+        }, 230);
+    };
+
+    const handleStageDoubleClick = () => {
+        if (clickTimerRef.current !== null) {
+            window.clearTimeout(clickTimerRef.current);
+            clickTimerRef.current = null;
+        }
+        if (!slide) return;
+        onToggleFullscreen();
+    };
+
+    return (
+        <main
+            onClick={handleStageClick}
+            onDoubleClick={handleStageDoubleClick}
+            className={stageClasses}
+            aria-label="Präsentationsbühne"
+        >
+            <div
+                key={slotA ? `a-${slotA.id}` : 'a-empty'}
+                className={getLayerClass('a', slotA)}
+            >
+                {slotA && renderLayerContent(slotA, activeSlot === 'a')}
+            </div>
+            <div
+                key={slotB ? `b-${slotB.id}` : 'b-empty'}
+                className={getLayerClass('b', slotB)}
+            >
+                {slotB && renderLayerContent(slotB, activeSlot === 'b')}
+            </div>
+
+            {/* Blackout curtain (PowerPoint-style B key) */}
+            <div
+                aria-hidden={!isBlackout}
+                className={`fixed inset-0 bg-black z-25 pointer-events-none transition-opacity duration-500 ease-out ${
+                    isBlackout ? 'opacity-100' : 'opacity-0'
+                }`}
+            />
+
+            {/* Silent background video preloader for smoother projector transitions */}
+            {nextVideoUrl && nextVideoUrl !== slide?.url && (
+                <video
+                    key={`preload-${nextVideoUrl}`}
+                    src={nextVideoUrl}
+                    preload="auto"
+                    muted
+                    playsInline
+                    aria-hidden="true"
+                    className="hidden"
+                />
+            )}
+        </main>
+    );
+}

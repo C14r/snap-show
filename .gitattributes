@@ -1,0 +1,20 @@
+# Automatische Zeilenenden-Normalisierung (LF)
+* text=auto eol=lf
+
+# Binärdateien unverändert lassen
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.mp4 binary
+*.webm binary
+*.mov binary
+*.mp3 binary
+*.m4a binary
+*.wav binary
+*.ogg binary
+*.flac binary
+*.woff binary
+*.woff2 binary

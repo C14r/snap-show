@@ -1,0 +1,206 @@
+import {
+    DEFAULT_SETTINGS,
+    FOLDER_CONFIG_FILENAME,
+    PRESETS_STORAGE_KEY,
+    PlayerSettings,
+    PresentationPreset,
+    STORAGE_KEY,
+    ThemePresetOverride,
+} from '../types/player';
+import { isValidPresetObject } from './mediaLoader';
+
+export function loadSettings(): PlayerSettings {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { ...DEFAULT_SETTINGS };
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
+        return { ...DEFAULT_SETTINGS, ...parsed };
+    } catch {
+        return { ...DEFAULT_SETTINGS };
+    }
+}
+
+export function saveSettings(settings: PlayerSettings): void {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+        // localStorage may be unavailable in restricted contexts
+    }
+}
+
+export function loadPresets(): PresentationPreset[] {
+    try {
+        const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(isValidPresetObject).map((p) => ({
+            ...p,
+            settings: { ...DEFAULT_SETTINGS, ...p.settings },
+        }));
+    } catch {
+        return [];
+    }
+}
+
+export function savePresets(presets: PresentationPreset[]): void {
+    try {
+        localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(presets));
+    } catch {
+        // localStorage may be unavailable in restricted contexts
+    }
+}
+
+export function exportPresetToJson(preset: PresentationPreset): void {
+    const safeName = preset.name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9äöüß_-]+/gi, '-')
+        .replace(/^-+|-+$/g, '') || 'beamer-preset';
+
+    const payload = {
+        app: 'SnapShow',
+        version: 1,
+        preset,
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface ParsedFolderConfig {
+    name?: string;
+    settings: Partial<PlayerSettings>;
+    themeOverrides?: ThemePresetOverride[];
+}
+
+function sanitizeSettingsPatch(raw: unknown): Partial<PlayerSettings> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return {};
+    }
+    const source = raw as Record<string, unknown>;
+    const patch: Record<string, unknown> = {};
+    for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof PlayerSettings)[]) {
+        if (key in source && source[key] !== undefined && typeof source[key] === typeof DEFAULT_SETTINGS[key]) {
+            patch[key] = source[key];
+        }
+    }
+    return patch as Partial<PlayerSettings>;
+}
+
+function sanitizeThemeOverrides(raw: unknown): ThemePresetOverride[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const valid = raw
+        .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item))
+        .filter(
+            (item) =>
+                typeof item.rawName === 'string' &&
+                typeof item.customTitle === 'string' &&
+                typeof item.enabled === 'boolean' &&
+                typeof item.order === 'number' &&
+                Number.isFinite(item.order)
+        )
+        .map((item) => ({
+            rawName: item.rawName as string,
+            customTitle: item.customTitle as string,
+            enabled: item.enabled as boolean,
+            order: item.order as number,
+        }));
+    return valid.length > 0 ? valid : undefined;
+}
+
+export function buildFolderConfigJson(
+    settings: PlayerSettings,
+    themeOverrides?: ThemePresetOverride[],
+    name = 'Ordner-Konfiguration'
+): string {
+    const payload = {
+        app: 'SnapShow',
+        version: 1,
+        preset: {
+            id: `folder_cfg_${Date.now()}`,
+            name,
+            savedAt: new Date().toISOString(),
+            settings,
+            ...(themeOverrides && themeOverrides.length > 0 ? { themeOverrides } : {}),
+        },
+    };
+
+    return JSON.stringify(payload, null, 4);
+}
+
+export function exportFolderConfigToJson(
+    settings: PlayerSettings,
+    themeOverrides?: ThemePresetOverride[],
+    name = 'Ordner-Konfiguration'
+): void {
+    const json = buildFolderConfigJson(settings, themeOverrides, name);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = FOLDER_CONFIG_FILENAME;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function parseFolderConfigFile(file: File): Promise<ParsedFolderConfig> {
+    const text = await file.text();
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Ungültige snapshow.json');
+    }
+
+    const root = parsed as Record<string, unknown>;
+    const candidate =
+        'preset' in root && root.preset && typeof root.preset === 'object' && !Array.isArray(root.preset)
+            ? (root.preset as Record<string, unknown>)
+            : root;
+
+    const rawSettings =
+        'settings' in candidate && candidate.settings && typeof candidate.settings === 'object'
+            ? candidate.settings
+            : candidate;
+
+    const settings = sanitizeSettingsPatch(rawSettings);
+    const themeOverrides = sanitizeThemeOverrides(candidate.themeOverrides);
+    const name = typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name.trim() : undefined;
+
+    if (Object.keys(settings).length === 0 && !themeOverrides) {
+        throw new Error('Keine gültigen Einstellungen in snapshow.json');
+    }
+
+    return { name, settings, themeOverrides };
+}
+
+export async function importPresetFromFile(file: File): Promise<PresentationPreset> {
+    const text = await file.text();
+    const parsed = JSON.parse(text) as unknown;
+
+    const candidate =
+        parsed && typeof parsed === 'object' && 'preset' in parsed
+            ? (parsed as { preset: unknown }).preset
+            : parsed;
+
+    if (!isValidPresetObject(candidate)) {
+        throw new Error('Ungültige Preset-Datei');
+    }
+
+    return {
+        id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: candidate.name.trim(),
+        savedAt: candidate.savedAt || new Date().toISOString(),
+        settings: { ...DEFAULT_SETTINGS, ...sanitizeSettingsPatch(candidate.settings) },
+        themeOverrides: sanitizeThemeOverrides(candidate.themeOverrides),
+    };
+}
