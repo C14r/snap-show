@@ -14,11 +14,15 @@ interface StageProps {
     isStandby: boolean;
     isMuted: boolean;
     isBlackout: boolean;
+    controlsVisible: boolean;
     cursorHidden: boolean;
     onProgressChange: (pct: number) => void;
     onAdvanceSlide: () => void;
     onPrevSlide: () => void;
     onNextSlide: () => void;
+    onToggleControls: () => void;
+    onShowControls: () => void;
+    onStartStandby: () => void;
     onToggleFullscreen: () => void;
     onVideoError: () => void;
 }
@@ -40,11 +44,15 @@ export function Stage({
     isStandby,
     isMuted,
     isBlackout,
+    controlsVisible,
     cursorHidden,
     onProgressChange,
     onAdvanceSlide,
     onPrevSlide,
     onNextSlide,
+    onToggleControls,
+    onShowControls,
+    onStartStandby,
     onToggleFullscreen,
     onVideoError,
 }: StageProps) {
@@ -66,6 +74,9 @@ export function Stage({
     const videoBgElRef = useRef<HTMLVideoElement | null>(null);
     const activeVideoLayerIdRef = useRef<string>('');
     const clickTimerRef = useRef<number | null>(null);
+    const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+    const lastTouchTimeRef = useRef<number>(0);
+    const touchSwipedRef = useRef<boolean>(false);
 
     const onAdvanceRef = useRef(onAdvanceSlide);
     const onProgressRef = useRef(onProgressChange);
@@ -706,10 +717,54 @@ export function Stage({
         .filter(Boolean)
         .join(' ');
 
+    const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+        lastTouchTimeRef.current = Date.now();
+        touchSwipedRef.current = false;
+        if (e.touches.length !== 1) {
+            touchStartRef.current = null;
+            return;
+        }
+        const t = e.touches[0];
+        touchStartRef.current = { x: t.clientX, y: t.clientY, time: Date.now() };
+    };
+
+    const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+        lastTouchTimeRef.current = Date.now();
+        const start = touchStartRef.current;
+        touchStartRef.current = null;
+        if (!start || !slide || isBlackout || e.changedTouches.length !== 1) return;
+
+        const t = e.changedTouches[0];
+        const dx = t.clientX - start.x;
+        const dy = t.clientY - start.y;
+        const dt = Date.now() - start.time;
+
+        if (dt < 600 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+            touchSwipedRef.current = true;
+            if (dx < 0) {
+                onNextSlide();
+            } else {
+                onPrevSlide();
+            }
+        }
+    };
+
     const handleStageClick = (e: React.MouseEvent<HTMLElement>) => {
-        if (!slide || isBlackout || !settings.stageClickNav) return;
+        if (!slide || isBlackout) return;
+        if (touchSwipedRef.current) {
+            touchSwipedRef.current = false;
+            return;
+        }
+
+        const isRecentTouch = Date.now() - lastTouchTimeRef.current < 650;
         const rect = e.currentTarget.getBoundingClientRect();
         const relX = (e.clientX - rect.left) / Math.max(rect.width, 1);
+
+        // On touch devices, tapping while controls are hidden reveals them instead of skipping accidentally
+        if (isRecentTouch && !controlsVisible) {
+            onShowControls();
+            return;
+        }
 
         if (clickTimerRef.current !== null) {
             window.clearTimeout(clickTimerRef.current);
@@ -717,15 +772,18 @@ export function Stage({
 
         clickTimerRef.current = window.setTimeout(() => {
             clickTimerRef.current = null;
-            if (relX < 0.35) {
+            if (!settings.stageClickNav || (relX >= 0.35 && relX <= 0.65)) {
+                onToggleControls();
+            } else if (relX < 0.35) {
                 onPrevSlide();
-            } else if (relX > 0.65) {
+            } else {
                 onNextSlide();
             }
-        }, 230);
+        }, isRecentTouch ? 0 : 210);
     };
 
     const handleStageDoubleClick = () => {
+        if (Date.now() - lastTouchTimeRef.current < 650) return;
         if (clickTimerRef.current !== null) {
             window.clearTimeout(clickTimerRef.current);
             clickTimerRef.current = null;
@@ -739,6 +797,8 @@ export function Stage({
             ref={stageRef}
             onClick={handleStageClick}
             onDoubleClick={handleStageDoubleClick}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
             className={stageClasses}
             aria-label="Präsentationsbühne"
         >
@@ -765,9 +825,25 @@ export function Stage({
 
             {/* Subtle Einlass-Modus hint until show is started */}
             {isStandby && !isBlackout && (
-                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center px-5 py-2 rounded-full bg-black/55 border border-white/10 backdrop-blur-md text-xs md:text-sm text-[#e4e4e7]">
-                    Einlass-Modus · <strong className="text-white font-semibold">Leertaste</strong> startet die Präsentation
-                </div>
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onStartStandby();
+                    }}
+                    className={`fixed left-1/2 -translate-x-1/2 z-20 text-center px-5 py-2.5 md:py-2 rounded-full bg-black/60 border border-white/12 backdrop-blur-md text-xs md:text-sm text-[#e4e4e7] active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
+                        controlsVisible
+                            ? 'bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+6.75rem)] md:bottom-28'
+                            : 'bottom-[max(1.5rem,env(safe-area-inset-bottom))] md:bottom-8'
+                    }`}
+                >
+                    <span className="md:hidden">
+                        Einlass-Modus · <strong className="text-white font-semibold">Tippen zum Starten</strong>
+                    </span>
+                    <span className="hidden md:inline">
+                        Einlass-Modus · <strong className="text-white font-semibold">Leertaste</strong> startet die Präsentation
+                    </span>
+                </button>
             )}
 
             {/* Silent background video preloader for smoother projector transitions */}

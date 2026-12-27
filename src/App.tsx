@@ -134,6 +134,8 @@ export default function App() {
     const settingsRef = useRef(settings);
     const hiddenMediaKeysRef = useRef(hiddenMediaKeys);
     const shuffleSeedRef = useRef(shuffleSeed);
+    const controlsVisibleRef = useRef(controlsVisible);
+    const mobileMenuOpenRef = useRef(false);
 
     sequenceRef.current = sequence;
     currentIndexRef.current = currentIndex;
@@ -146,6 +148,7 @@ export default function App() {
     settingsRef.current = settings;
     hiddenMediaKeysRef.current = hiddenMediaKeys;
     shuffleSeedRef.current = shuffleSeed;
+    controlsVisibleRef.current = controlsVisible;
 
     const currentSlide =
         currentIndex >= 0 && currentIndex < sequence.length ? sequence[currentIndex] : null;
@@ -401,25 +404,76 @@ export default function App() {
     const showControlsTemporarily = useCallback(() => {
         if (!isStartedRef.current) return;
         setControlsVisible(true);
+        controlsVisibleRef.current = true;
         setCursorHidden(false);
         if (hideControlsTimerRef.current !== null) {
             window.clearTimeout(hideControlsTimerRef.current);
+            hideControlsTimerRef.current = null;
         }
+        if (mobileMenuOpenRef.current) return;
         hideControlsTimerRef.current = window.setTimeout(() => {
-            if (!setupOpenRef.current && !overviewOpenRef.current) {
+            if (!setupOpenRef.current && !overviewOpenRef.current && !mobileMenuOpenRef.current) {
                 setControlsVisible(false);
+                controlsVisibleRef.current = false;
                 setCursorHidden(true);
             }
         }, AUTO_HIDE_DELAY_MS);
     }, []);
 
+    const hideControlsImmediately = useCallback(() => {
+        if (mobileMenuOpenRef.current) return;
+        if (hideControlsTimerRef.current !== null) {
+            window.clearTimeout(hideControlsTimerRef.current);
+            hideControlsTimerRef.current = null;
+        }
+        setControlsVisible(false);
+        controlsVisibleRef.current = false;
+        setCursorHidden(true);
+    }, []);
+
+    const handleToggleControls = useCallback(() => {
+        if (!isStartedRef.current) return;
+        if (controlsVisibleRef.current) {
+            hideControlsImmediately();
+        } else {
+            showControlsTemporarily();
+        }
+    }, [hideControlsImmediately, showControlsTemporarily]);
+
+    const handleControlsMenuOpenChange = useCallback(
+        (open: boolean) => {
+            mobileMenuOpenRef.current = open;
+            if (open) {
+                if (hideControlsTimerRef.current !== null) {
+                    window.clearTimeout(hideControlsTimerRef.current);
+                    hideControlsTimerRef.current = null;
+                }
+                setControlsVisible(true);
+                controlsVisibleRef.current = true;
+                setCursorHidden(false);
+            } else {
+                showControlsTemporarily();
+            }
+        },
+        [showControlsTemporarily]
+    );
+
     useEffect(() => {
-        const onMove = () => showControlsTemporarily();
+        const onMove = (e: MouseEvent) => {
+            if (e.movementX === 0 && e.movementY === 0) return;
+            showControlsTemporarily();
+        };
+        const onTouchStart = (e: TouchEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (controlsVisibleRef.current && target?.closest('footer[aria-label="Wiedergabesteuerung"]')) {
+                showControlsTemporarily();
+            }
+        };
         window.addEventListener('mousemove', onMove, { passive: true });
-        window.addEventListener('touchstart', onMove, { passive: true });
+        window.addEventListener('touchstart', onTouchStart, { passive: true });
         return () => {
             window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('touchstart', onMove);
+            window.removeEventListener('touchstart', onTouchStart);
         };
     }, [showControlsTemporarily]);
 
@@ -1572,11 +1626,18 @@ export default function App() {
                 isStandby={isStandby}
                 isMuted={isMuted}
                 isBlackout={isBlackout}
+                controlsVisible={isStarted && controlsVisible && !setupOpen && !overviewOpen}
                 cursorHidden={cursorHidden && !setupOpen && !overviewOpen}
                 onProgressChange={setProgressPct}
                 onAdvanceSlide={handleAdvanceSlide}
                 onPrevSlide={handlePrevSlide}
                 onNextSlide={handleNextSlide}
+                onToggleControls={handleToggleControls}
+                onShowControls={showControlsTemporarily}
+                onStartStandby={() => {
+                    setPlayingState(true, true);
+                    showControlsTemporarily();
+                }}
                 onToggleFullscreen={toggleFullscreen}
                 onVideoError={() => showToast('Video konnte nicht abgespielt werden')}
             />
@@ -1584,7 +1645,7 @@ export default function App() {
             {/* Subtle status feedback toast */}
             <div
                 aria-live="polite"
-                className={`fixed top-7 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-[#141416]/88 border border-white/12 text-[#f4f4f5] text-sm font-medium backdrop-blur-xl z-[60] pointer-events-none transition-all duration-250 ${
+                className={`fixed top-[max(1.25rem,env(safe-area-inset-top))] md:top-7 left-1/2 -translate-x-1/2 max-w-[calc(100vw-2rem)] truncate text-center px-5 py-2 rounded-full bg-[#141416]/88 border border-white/12 text-[#f4f4f5] text-xs md:text-sm font-medium backdrop-blur-xl z-[60] pointer-events-none transition-all duration-250 ${
                     toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2.5'
                 }`}
             >
@@ -1625,6 +1686,7 @@ export default function App() {
                 onOpenOverview={openOverview}
                 onOpenSettings={openSetup}
                 onToggleFullscreen={toggleFullscreen}
+                onMenuOpenChange={handleControlsMenuOpenChange}
             />
 
             {/* Thumbnail & Chapter overview overlay (G) */}
