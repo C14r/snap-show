@@ -12,13 +12,21 @@ import { Stage } from './components/Stage';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import {
     AudioTrack,
+    DEFAULT_TITLE_STYLE_COLORS,
     FOLDER_CONFIG_FILENAME,
+    MediaDesignPreset,
     MediaRotation,
     PlayerSettings,
     PresentationPreset,
     SequenceSlide,
     ThemeGroup,
+    TitleDesignPreset,
 } from './types/player';
+import {
+    applyMediaPresetToSettings,
+    applyTitlePresetToSettings,
+    getActiveTitleColors,
+} from './utils/designPresets';
 import { readExifDateFromFile } from './utils/exifDate';
 import {
     StoredFolderHandle,
@@ -717,10 +725,77 @@ export default function App() {
     const updateSettings = useCallback((patch: Partial<PlayerSettings>) => {
         setSettings((prev) => {
             const next = { ...prev, ...patch };
+            settingsRef.current = next;
             saveSettings(next);
             return next;
         });
     }, []);
+
+    const handleSelectTitlePreset = useCallback(
+        (preset: TitleDesignPreset) => {
+            setSettings((prev) => {
+                const next = applyTitlePresetToSettings(prev, preset);
+                settingsRef.current = next;
+                saveSettings(next);
+                return next;
+            });
+            showToast(`Titel-Design: ${preset.name}`);
+        },
+        [showToast]
+    );
+
+    const handleUpdateActiveTitleColors = useCallback(
+        (patch: { accentColor?: string; textColor?: string }) => {
+            setSettings((prev) => {
+                const style = prev.titleStyle;
+                const current = getActiveTitleColors(prev);
+                const next: PlayerSettings = {
+                    ...prev,
+                    titleStyleColors: {
+                        ...prev.titleStyleColors,
+                        [style]: {
+                            accentColor: patch.accentColor ?? current.accentColor,
+                            textColor: patch.textColor ?? current.textColor,
+                        },
+                    },
+                };
+                settingsRef.current = next;
+                saveSettings(next);
+                return next;
+            });
+        },
+        []
+    );
+
+    const handleResetActiveTitleColors = useCallback(() => {
+        setSettings((prev) => {
+            const style = prev.titleStyle;
+            const next: PlayerSettings = {
+                ...prev,
+                titleStyleColors: {
+                    ...prev.titleStyleColors,
+                    [style]: { ...DEFAULT_TITLE_STYLE_COLORS[style] },
+                },
+            };
+            settingsRef.current = next;
+            saveSettings(next);
+            return next;
+        });
+        showToast('Stil-Farben zurückgesetzt');
+    }, [showToast]);
+
+    const handleSelectMediaPreset = useCallback(
+        (preset: MediaDesignPreset) => {
+            setSettings((prev) => {
+                const next = applyMediaPresetToSettings(prev, preset);
+                settingsRef.current = next;
+                saveSettings(next);
+                return next;
+            });
+            showToast(`Medien-Design: ${preset.name}`);
+        },
+        [showToast]
+    );
 
     const applyParsedLibrary = useCallback(
         (parsed: ParsedMediaLibrary) => {
@@ -1203,6 +1278,7 @@ export default function App() {
     const handleLoadPreset = useCallback(
         (preset: PresentationPreset) => {
             const nextSettings = { ...settingsRef.current, ...preset.settings };
+            settingsRef.current = nextSettings;
             setSettings(nextSettings);
             saveSettings(nextSettings);
 
@@ -1317,6 +1393,7 @@ export default function App() {
                 });
 
                 const nextSettings = { ...settingsRef.current, ...imported.settings };
+                settingsRef.current = nextSettings;
                 setSettings(nextSettings);
                 saveSettings(nextSettings);
 
@@ -1589,6 +1666,10 @@ export default function App() {
                 onReopenLastFolder={handleReopenLastFolder}
                 onFolderDropped={handleFolderDropped}
                 onUpdateSettings={updateSettings}
+                onSelectTitlePreset={handleSelectTitlePreset}
+                onUpdateActiveTitleColors={handleUpdateActiveTitleColors}
+                onResetActiveTitleColors={handleResetActiveTitleColors}
+                onSelectMediaPreset={handleSelectMediaPreset}
                 onToggleStripPrefix={handleToggleStripPrefix}
                 onToggleThemeEnabled={handleToggleThemeEnabled}
                 onRenameTheme={handleRenameTheme}

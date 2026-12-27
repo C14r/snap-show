@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MediaRotation, PlayerSettings, SequenceSlide } from '../types/player';
+import { getActiveTitleColors, hexToRgba } from '../utils/designPresets';
 import { cleanFilenameTitle, formatMediaCount } from '../utils/mediaLoader';
 
 interface StageProps {
@@ -219,20 +220,29 @@ export function Stage({
             ? cleanFilenameTitle(item.name, settings.captionStripPrefix)
             : '';
 
+        const isGallery = settings.mediaFrame === 'gallery';
+        const galleryPadX = isGallery ? Math.round(Math.max(20, Math.min(64, stageSize.width * 0.042))) : 0;
+        const galleryPadY = isGallery ? Math.round(Math.max(20, Math.min(52, stageSize.height * 0.048))) : 0;
+        const matBorderPad = isGallery ? Math.round(Math.max(8, Math.min(16, Math.min(stageSize.width, stageSize.height) * 0.014))) : 0;
+
         const safeAreaInset = settings.safeAreaPct > 0 ? `${settings.safeAreaPct}%` : undefined;
         const hasToneFilter = settings.brightnessPct !== 100 || settings.contrastPct !== 100;
         const mediaFilterStyle = hasToneFilter
             ? { filter: `brightness(${settings.brightnessPct}%) contrast(${settings.contrastPct}%)` }
             : undefined;
-        const safeAreaFrameStyle = safeAreaInset
-            ? { inset: safeAreaInset }
-            : undefined;
+        const safeAreaFrameStyle: React.CSSProperties | undefined =
+            safeAreaInset || isGallery
+                ? {
+                      inset: safeAreaInset ?? '0px',
+                      padding: isGallery ? `${galleryPadY}px ${galleryPadX}px` : undefined,
+                  }
+                : undefined;
 
         const rotation: MediaRotation = mediaRotations[item.slideKey] ?? 0;
         const isQuarterTurn = rotation === 90 || rotation === 270;
         const innerFactor = Math.max(0.5, 1 - (2 * settings.safeAreaPct) / 100);
-        const innerW = stageSize.width * innerFactor;
-        const innerH = stageSize.height * innerFactor;
+        const innerW = Math.max(120, stageSize.width * innerFactor - galleryPadX * 2);
+        const innerH = Math.max(120, stageSize.height * innerFactor - galleryPadY * 2);
         const rotationWrapperStyle: React.CSSProperties = isQuarterTurn
             ? {
                   width: `${innerH}px`,
@@ -257,6 +267,7 @@ export function Stage({
             const isIntro = item.type === 'intro';
             const isOutro = item.type === 'outro';
             const style = settings.titleStyle;
+            const { accentColor, textColor } = getActiveTitleColors(settings);
             const subtitleText =
                 isIntro || isOutro
                     ? item.subtitle || ''
@@ -284,23 +295,33 @@ export function Stage({
 
                     <div className="relative z-10 max-w-5xl flex flex-col items-center gap-4">
                         {(isIntro || isOutro) && (
-                            <p className="text-sm md:text-base font-medium tracking-[0.18em] text-[#f97316]">
+                            <p
+                                className="text-sm md:text-base font-medium tracking-[0.18em]"
+                                style={{ color: accentColor }}
+                            >
                                 {isIntro ? 'Präsentation' : 'Ende'}
                             </p>
                         )}
                         <h2
-                            className="font-display font-bold tracking-tight text-white leading-[1.06] text-balance"
-                            style={{ fontSize: 'clamp(2.4rem, 6.2vw, 5.6rem)' }}
+                            className="font-display font-bold tracking-tight leading-[1.06] text-balance"
+                            style={{ fontSize: 'clamp(2.4rem, 6.2vw, 5.6rem)', color: textColor }}
                         >
                             {item.title}
                         </h2>
                         {style === 'accent' && (
-                            <div className="w-24 h-1 rounded-full bg-[#f97316] my-1" aria-hidden="true" />
+                            <div
+                                className="w-24 h-1 rounded-full my-1"
+                                style={{ backgroundColor: accentColor }}
+                                aria-hidden="true"
+                            />
                         )}
                         {subtitleText && (
                             <p
-                                className="text-[#b4b4bd] font-normal max-w-2xl leading-relaxed text-balance"
-                                style={{ fontSize: 'clamp(1.05rem, 2.2vw, 1.55rem)' }}
+                                className="font-normal max-w-2xl leading-relaxed text-balance"
+                                style={{
+                                    fontSize: 'clamp(1.05rem, 2.2vw, 1.55rem)',
+                                    color: hexToRgba(textColor, 0.72),
+                                }}
                             >
                                 {subtitleText}
                             </p>
@@ -333,50 +354,71 @@ export function Stage({
                             className="flex items-center justify-center transition-transform duration-300 ease-out"
                             style={rotationWrapperStyle}
                         >
-                            <video
-                                ref={isCurrentActive ? videoElRef : undefined}
-                                src={item.url}
-                                preload="auto"
-                                playsInline
-                                muted={isMuted || settings.videoAudioMode === 'mute'}
-                                style={mediaFilterStyle}
-                                className="w-full h-full object-contain block"
-                            onTimeUpdate={(e) => {
-                                if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
-                                const v = e.currentTarget;
-                                const limit = maxDurationRef.current;
-                                const effectiveMax = limit > 0 ? limit : v.duration;
-                                if (effectiveMax && Number.isFinite(effectiveMax) && effectiveMax > 0) {
-                                    onProgressRef.current(Math.min(100, (v.currentTime / effectiveMax) * 100));
+                            <div
+                                className={
+                                    isGallery
+                                        ? 'inline-flex items-center justify-center max-w-full max-h-full bg-[#f4f4f1] shadow-[0_24px_70px_rgba(0,0,0,0.72)] border border-white/25 overflow-hidden'
+                                        : 'w-full h-full flex items-center justify-center'
                                 }
-                                if (
-                                    limit > 0 &&
-                                    v.currentTime >= limit &&
-                                    isPlayingRef.current &&
-                                    advancedForLayerRef.current !== layer.id
-                                ) {
-                                    advancedForLayerRef.current = layer.id;
-                                    onAdvanceRef.current();
-                                }
-                            }}
-                            onEnded={() => {
-                                if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
-                                if (isPlayingRef.current && advancedForLayerRef.current !== layer.id) {
-                                    advancedForLayerRef.current = layer.id;
-                                    onAdvanceRef.current();
-                                }
-                            }}
-                            onError={() => {
-                                if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
-                                if (advancedForLayerRef.current !== layer.id) {
-                                    advancedForLayerRef.current = layer.id;
-                                    onVideoErrorRef.current();
-                                    if (isPlayingRef.current) {
-                                        onAdvanceRef.current();
+                                style={isGallery ? { padding: `${matBorderPad}px` } : undefined}
+                            >
+                                <video
+                                    ref={isCurrentActive ? videoElRef : undefined}
+                                    src={item.url}
+                                    preload="auto"
+                                    playsInline
+                                    muted={isMuted || settings.videoAudioMode === 'mute'}
+                                    style={
+                                        isGallery
+                                            ? {
+                                                  ...mediaFilterStyle,
+                                                  maxWidth: '100%',
+                                                  maxHeight: '100%',
+                                              }
+                                            : mediaFilterStyle
                                     }
-                                }
-                                }}
-                            />
+                                    className={
+                                        isGallery
+                                            ? 'max-w-full max-h-full w-auto h-auto object-contain block'
+                                            : 'w-full h-full object-contain block'
+                                    }
+                                    onTimeUpdate={(e) => {
+                                        if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
+                                        const v = e.currentTarget;
+                                        const limit = maxDurationRef.current;
+                                        const effectiveMax = limit > 0 ? limit : v.duration;
+                                        if (effectiveMax && Number.isFinite(effectiveMax) && effectiveMax > 0) {
+                                            onProgressRef.current(Math.min(100, (v.currentTime / effectiveMax) * 100));
+                                        }
+                                        if (
+                                            limit > 0 &&
+                                            v.currentTime >= limit &&
+                                            isPlayingRef.current &&
+                                            advancedForLayerRef.current !== layer.id
+                                        ) {
+                                            advancedForLayerRef.current = layer.id;
+                                            onAdvanceRef.current();
+                                        }
+                                    }}
+                                    onEnded={() => {
+                                        if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
+                                        if (isPlayingRef.current && advancedForLayerRef.current !== layer.id) {
+                                            advancedForLayerRef.current = layer.id;
+                                            onAdvanceRef.current();
+                                        }
+                                    }}
+                                    onError={() => {
+                                        if (!isCurrentActive || activeVideoLayerIdRef.current !== layer.id) return;
+                                        if (advancedForLayerRef.current !== layer.id) {
+                                            advancedForLayerRef.current = layer.id;
+                                            onVideoErrorRef.current();
+                                            if (isPlayingRef.current) {
+                                                onAdvanceRef.current();
+                                            }
+                                        }
+                                    }}
+                                />
+                            </div>
                         </div>
                     </div>
 
@@ -427,14 +469,29 @@ export function Stage({
                         style={rotationWrapperStyle}
                     >
                         {item.url && (
-                            <img
-                                src={item.url}
-                                alt={cleanedFilename || item.name || 'Foto'}
-                                referrerPolicy="no-referrer"
-                                style={mediaFilterStyle}
-                                className="slide-img w-full h-full object-contain block origin-center will-change-transform"
-                                draggable={false}
-                            />
+                            <div
+                                className={
+                                    isGallery
+                                        ? 'inline-flex items-center justify-center max-w-full max-h-full bg-[#f4f4f1] shadow-[0_24px_70px_rgba(0,0,0,0.72)] border border-white/25 overflow-hidden'
+                                        : 'w-full h-full flex items-center justify-center'
+                                }
+                                style={isGallery ? { padding: `${matBorderPad}px` } : undefined}
+                            >
+                                <div className={isGallery ? 'overflow-hidden max-w-full max-h-full flex' : 'w-full h-full flex items-center justify-center'}>
+                                    <img
+                                        src={item.url}
+                                        alt={cleanedFilename || item.name || 'Foto'}
+                                        referrerPolicy="no-referrer"
+                                        style={mediaFilterStyle}
+                                        className={
+                                            isGallery
+                                                ? 'slide-img max-w-full max-h-full w-auto h-auto object-contain block origin-center will-change-transform'
+                                                : 'slide-img w-full h-full object-contain block origin-center will-change-transform'
+                                        }
+                                        draggable={false}
+                                    />
+                                </div>
+                            </div>
                         )}
                     </div>
                 </div>

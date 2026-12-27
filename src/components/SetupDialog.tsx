@@ -21,17 +21,21 @@ import {
 import {
     AudioTrack,
     CaptionMode,
+    MediaDesignPreset,
+    MediaFrameStyle,
     PlayerSettings,
     PortraitMode,
     PresentationPreset,
     PresenterKeyMode,
     SlideShuffleMode,
     ThemeGroup,
+    TitleDesignPreset,
     TitleStyle,
     TransitionStyle,
     VideoAudioMode,
 } from '../types/player';
 import { formatDurationEstimate, formatMediaCount, formatSeconds } from '../utils/mediaLoader';
+import { DesignPresetsPanel } from './DesignPresetsPanel';
 import { HelpTabContent } from './HelpTabContent';
 import { PresetSection } from './PresetSection';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -72,6 +76,10 @@ interface SetupDialogProps {
     onReopenLastFolder: () => void;
     onFolderDropped: (dataTransfer: DataTransfer) => void;
     onUpdateSettings: (patch: Partial<PlayerSettings>) => void;
+    onSelectTitlePreset: (preset: TitleDesignPreset) => void;
+    onUpdateActiveTitleColors: (patch: { accentColor?: string; textColor?: string }) => void;
+    onResetActiveTitleColors: () => void;
+    onSelectMediaPreset: (preset: MediaDesignPreset) => void;
     onToggleStripPrefix: (checked: boolean) => void;
     onToggleThemeEnabled: (id: string, enabled: boolean) => void;
     onRenameTheme: (id: string, customTitle: string) => void;
@@ -110,6 +118,10 @@ export function SetupDialog({
     onReopenLastFolder,
     onFolderDropped,
     onUpdateSettings,
+    onSelectTitlePreset,
+    onUpdateActiveTitleColors,
+    onResetActiveTitleColors,
+    onSelectMediaPreset,
     onToggleStripPrefix,
     onToggleThemeEnabled,
     onRenameTheme,
@@ -576,6 +588,13 @@ export function SetupDialog({
                     {/* TAB 2: FOLIEN & DESIGN */}
                     {activeTab === 'design' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                            <DesignPresetsPanel
+                                settings={settings}
+                                onSelectTitlePreset={onSelectTitlePreset}
+                                onUpdateActiveTitleColors={onUpdateActiveTitleColors}
+                                onResetActiveTitleColors={onResetActiveTitleColors}
+                                onSelectMediaPreset={onSelectMediaPreset}
+                            />
                             {/* Left column: Intro, Chapters, Outro */}
                             <div className="flex flex-col gap-5">
                                 <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
@@ -892,6 +911,22 @@ export function SetupDialog({
                                         >
                                             <option value="blur">Weichgezeichnetes eigenes Bild im Hintergrund</option>
                                             <option value="black">Schwarzer Rand</option>
+                                        </select>
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <label htmlFor="opt-media-frame" className="text-xs font-medium text-[#a1a1aa]">
+                                            Bild- &amp; Video-Rahmung
+                                        </label>
+                                        <select
+                                            id="opt-media-frame"
+                                            value={settings.mediaFrame}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ mediaFrame: e.target.value as MediaFrameStyle })
+                                            }
+                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                        >
+                                            <option value="none">Randlos (maximale Bildfläche)</option>
+                                            <option value="gallery">Galerie-Rahmen (Passepartout)</option>
                                         </select>
                                     </div>
                                     <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">

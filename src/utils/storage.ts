@@ -8,20 +8,38 @@ import {
     STORAGE_KEY,
     ThemePresetOverride,
 } from '../types/player';
+import { sanitizeMediaFrame, sanitizeTitleStyleColors } from './designPresets';
 import { isValidPresetObject } from './mediaLoader';
 
 const AUTOSAVE_DEFAULT_MIGRATION_KEY = 'beamer_foto_player_autosave_default_v1';
+
+function mergeSettingsWithDefaults(parsed: Record<string, unknown>): PlayerSettings {
+    return {
+        ...DEFAULT_SETTINGS,
+        ...(parsed as Partial<PlayerSettings>),
+        titleStyleColors: sanitizeTitleStyleColors(parsed.titleStyleColors),
+        mediaFrame: sanitizeMediaFrame(parsed.mediaFrame),
+    };
+}
 
 export function loadSettings(): PlayerSettings {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) {
             localStorage.setItem(AUTOSAVE_DEFAULT_MIGRATION_KEY, '1');
-            return { ...DEFAULT_SETTINGS };
+            return {
+                ...DEFAULT_SETTINGS,
+                titleStyleColors: sanitizeTitleStyleColors(DEFAULT_SETTINGS.titleStyleColors),
+            };
         }
         const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
-        const merged: PlayerSettings = { ...DEFAULT_SETTINGS, ...parsed };
+        if (!parsed || typeof parsed !== 'object') {
+            return {
+                ...DEFAULT_SETTINGS,
+                titleStyleColors: sanitizeTitleStyleColors(DEFAULT_SETTINGS.titleStyleColors),
+            };
+        }
+        const merged = mergeSettingsWithDefaults(parsed as Record<string, unknown>);
         if (!localStorage.getItem(AUTOSAVE_DEFAULT_MIGRATION_KEY)) {
             merged.autoSaveFolderConfig = true;
             localStorage.setItem(AUTOSAVE_DEFAULT_MIGRATION_KEY, '1');
@@ -29,7 +47,10 @@ export function loadSettings(): PlayerSettings {
         }
         return merged;
     } catch {
-        return { ...DEFAULT_SETTINGS };
+        return {
+            ...DEFAULT_SETTINGS,
+            titleStyleColors: sanitizeTitleStyleColors(DEFAULT_SETTINGS.titleStyleColors),
+        };
     }
 }
 
@@ -49,7 +70,7 @@ export function loadPresets(): PresentationPreset[] {
         if (!Array.isArray(parsed)) return [];
         return parsed.filter(isValidPresetObject).map((p) => ({
             ...p,
-            settings: { ...DEFAULT_SETTINGS, ...p.settings },
+            settings: mergeSettingsWithDefaults(p.settings as unknown as Record<string, unknown>),
         }));
     } catch {
         return [];
@@ -122,6 +143,24 @@ function sanitizeSettingsPatch(raw: unknown): Partial<PlayerSettings> {
     const source = raw as Record<string, unknown>;
     const patch: Record<string, unknown> = {};
     for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof PlayerSettings)[]) {
+        if (key === 'titleStyleColors') {
+            if (source.titleStyleColors && typeof source.titleStyleColors === 'object') {
+                patch.titleStyleColors = sanitizeTitleStyleColors(source.titleStyleColors);
+            }
+            continue;
+        }
+        if (key === 'mediaFrame') {
+            if (typeof source.mediaFrame === 'string') {
+                patch.mediaFrame = sanitizeMediaFrame(source.mediaFrame);
+            }
+            continue;
+        }
+        if (key === 'titlePresetId' || key === 'mediaPresetId') {
+            if (typeof source[key] === 'string') {
+                patch[key] = source[key];
+            }
+            continue;
+        }
         if (key in source && source[key] !== undefined && typeof source[key] === typeof DEFAULT_SETTINGS[key]) {
             patch[key] = source[key];
         }
@@ -182,7 +221,13 @@ export function exportFolderConfigToJson(
     hiddenMediaKeys?: string[],
     mediaRotations?: Record<string, MediaRotation>
 ): void {
-    const json = buildFolderConfigJson(settings, themeOverrides, name, hiddenMediaKeys, mediaRotations);
+    const json = buildFolderConfigJson(
+        settings,
+        themeOverrides,
+        name,
+        hiddenMediaKeys,
+        mediaRotations
+    );
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -218,11 +263,22 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
     const mediaRotations = sanitizeMediaRotations(candidate.mediaRotations);
     const name = typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name.trim() : undefined;
 
-    if (Object.keys(settings).length === 0 && !themeOverrides && !hiddenMediaKeys && !mediaRotations) {
+    if (
+        Object.keys(settings).length === 0 &&
+        !themeOverrides &&
+        !hiddenMediaKeys &&
+        !mediaRotations
+    ) {
         throw new Error('Keine gültigen Einstellungen in snapshow.json');
     }
 
-    return { name, settings, themeOverrides, hiddenMediaKeys, mediaRotations };
+    return {
+        name,
+        settings,
+        themeOverrides,
+        hiddenMediaKeys,
+        mediaRotations,
+    };
 }
 
 export async function importPresetFromFile(file: File): Promise<PresentationPreset> {
@@ -242,7 +298,7 @@ export async function importPresetFromFile(file: File): Promise<PresentationPres
         id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         name: candidate.name.trim(),
         savedAt: candidate.savedAt || new Date().toISOString(),
-        settings: { ...DEFAULT_SETTINGS, ...sanitizeSettingsPatch(candidate.settings) },
+        settings: mergeSettingsWithDefaults(sanitizeSettingsPatch(candidate.settings) as Record<string, unknown>),
         themeOverrides: sanitizeThemeOverrides(candidate.themeOverrides),
         hiddenMediaKeys: sanitizeHiddenMediaKeys(candidate.hiddenMediaKeys),
         mediaRotations: sanitizeMediaRotations(candidate.mediaRotations),

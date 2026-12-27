@@ -6,6 +6,37 @@ export type CaptionMode = 'off' | 'filename' | 'chapter_filename';
 export type PresenterKeyMode = 'slide' | 'theme';
 export type SlideShuffleMode = 'off' | 'theme' | 'all';
 export type MediaRotation = 0 | 90 | 180 | 270;
+export type MediaFrameStyle = 'none' | 'gallery';
+
+export interface TitleStyleColorConfig {
+    accentColor: string;
+    textColor: string;
+}
+
+export type TitleStyleColorsMap = Record<TitleStyle, TitleStyleColorConfig>;
+
+export interface TitleDesignPreset {
+    id: string;
+    name: string;
+    builtIn?: boolean;
+    titleStyle: TitleStyle;
+    titleCount: boolean;
+    titleDuration: number;
+    accentColor: string;
+    textColor: string;
+}
+
+export interface MediaDesignPreset {
+    id: string;
+    name: string;
+    builtIn?: boolean;
+    transStyle: TransitionStyle;
+    transDuration: number;
+    slideDuration: number;
+    kenBurns: boolean;
+    portraitMode: PortraitMode;
+    mediaFrame: MediaFrameStyle;
+}
 
 export interface PlayerSettings {
     stripPrefix: boolean;
@@ -20,12 +51,14 @@ export interface PlayerSettings {
     showLoop: boolean;
     titleEnabled: boolean;
     titleStyle: TitleStyle;
+    titleStyleColors: TitleStyleColorsMap;
     titleDuration: number;
     titleCount: boolean;
     slideDuration: number;
     transDuration: number;
     transStyle: TransitionStyle;
     portraitMode: PortraitMode;
+    mediaFrame: MediaFrameStyle;
     kenBurns: boolean;
     captionMode: CaptionMode;
     captionStripPrefix: boolean;
@@ -46,6 +79,8 @@ export interface PlayerSettings {
     brightnessPct: number;
     contrastPct: number;
     autoSaveFolderConfig: boolean;
+    titlePresetId?: string;
+    mediaPresetId?: string;
 }
 
 export interface MediaItem {
@@ -117,6 +152,12 @@ export const AUDIO_EXTS = new Set(['mp3', 'm4a', 'wav', 'ogg', 'flac']);
 export const AUDIO_FOLDER_NAMES = new Set(['musik', 'music', 'audio']);
 export const FOLDER_CONFIG_FILENAME = 'snapshow.json';
 
+export const DEFAULT_TITLE_STYLE_COLORS: TitleStyleColorsMap = {
+    accent: { accentColor: '#f97316', textColor: '#ffffff' },
+    background: { accentColor: '#fbbf24', textColor: '#fafafa' },
+    minimal: { accentColor: '#a1a1aa', textColor: '#f4f4f5' },
+};
+
 export const DEFAULT_SETTINGS: PlayerSettings = {
     stripPrefix: true,
     introEnabled: true,
@@ -130,12 +171,18 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     showLoop: true,
     titleEnabled: true,
     titleStyle: 'accent',
+    titleStyleColors: {
+        accent: { ...DEFAULT_TITLE_STYLE_COLORS.accent },
+        background: { ...DEFAULT_TITLE_STYLE_COLORS.background },
+        minimal: { ...DEFAULT_TITLE_STYLE_COLORS.minimal },
+    },
     titleDuration: 4,
     titleCount: true,
     slideDuration: 6,
     transDuration: 0.9,
     transStyle: 'crossfade',
     portraitMode: 'blur',
+    mediaFrame: 'none',
     kenBurns: true,
     captionMode: 'off',
     captionStripPrefix: true,
@@ -156,4 +203,6 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     brightnessPct: 100,
     contrastPct: 100,
     autoSaveFolderConfig: true,
+    titlePresetId: 'title_kino_accent',
+    mediaPresetId: undefined,
 };
