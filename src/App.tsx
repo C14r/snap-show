@@ -756,12 +756,35 @@ export default function App() {
 
             const totalMedia = parsed.themes.reduce((sum, t) => sum + t.items.length, 0);
 
+            const folderTitle =
+                parsed.rootFolderName && parsed.rootFolderName !== 'Ausgewählte Dateien'
+                    ? cleanFolderTitle(parsed.rootFolderName, settingsRef.current.stripPrefix)
+                    : '';
+
+            if (folderTitle) {
+                const nextSettings = { ...settingsRef.current, introTitle: folderTitle };
+                settingsRef.current = nextSettings;
+                setSettings(nextSettings);
+                saveSettings(nextSettings);
+            }
+
             if (parsed.configFile) {
                 parseFolderConfigFile(parsed.configFile)
                     .then((config) => {
                         if (probeRunIdRef.current !== runId) return;
                         skipNextAutoSaveRef.current = true;
                         const nextSettings = { ...settingsRef.current, ...config.settings };
+                        if (
+                            folderTitle &&
+                            config.settings.stripPrefix !== undefined &&
+                            config.settings.introTitle === undefined
+                        ) {
+                            nextSettings.introTitle = cleanFolderTitle(
+                                parsed.rootFolderName,
+                                nextSettings.stripPrefix
+                            );
+                        }
+                        settingsRef.current = nextSettings;
                         setSettings(nextSettings);
                         saveSettings(nextSettings);
 

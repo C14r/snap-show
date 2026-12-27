@@ -252,7 +252,7 @@ export function SetupDialog({
                             SnapShow
                         </h1>
                         <p className="text-sm text-[#a1a1aa] mt-0.5">
-                            Lokale Ordner als thematische Präsentation mit Musik, Übergängen und Videos abspielen.
+                            <span className="text-[#d4d4dc] font-medium">100 % lokal auf deinem Gerät</span> – es wird nichts hochgeladen. Fotos, Videos und Musik direkt als Präsentation abspielen.
                         </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">

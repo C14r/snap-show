@@ -10,13 +10,24 @@ import {
 } from '../types/player';
 import { isValidPresetObject } from './mediaLoader';
 
+const AUTOSAVE_DEFAULT_MIGRATION_KEY = 'beamer_foto_player_autosave_default_v1';
+
 export function loadSettings(): PlayerSettings {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { ...DEFAULT_SETTINGS };
+        if (!raw) {
+            localStorage.setItem(AUTOSAVE_DEFAULT_MIGRATION_KEY, '1');
+            return { ...DEFAULT_SETTINGS };
+        }
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
-        return { ...DEFAULT_SETTINGS, ...parsed };
+        const merged: PlayerSettings = { ...DEFAULT_SETTINGS, ...parsed };
+        if (!localStorage.getItem(AUTOSAVE_DEFAULT_MIGRATION_KEY)) {
+            merged.autoSaveFolderConfig = true;
+            localStorage.setItem(AUTOSAVE_DEFAULT_MIGRATION_KEY, '1');
+            saveSettings(merged);
+        }
+        return merged;
     } catch {
         return { ...DEFAULT_SETTINGS };
     }

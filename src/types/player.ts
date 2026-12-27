@@ -155,5 +155,5 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     safeAreaPct: 0,
     brightnessPct: 100,
     contrastPct: 100,
-    autoSaveFolderConfig: false,
+    autoSaveFolderConfig: true,
 };
