@@ -15,6 +15,7 @@ import {
     GithubLogo,
     Images,
     MusicNotes,
+    Palette,
     Play,
     Shuffle,
     SlidersHorizontal,
@@ -43,7 +44,7 @@ import { DesignPresetsPanel } from './DesignPresetsPanel';
 import { HelpTabContent } from './HelpTabContent';
 import { PWAInstallButton } from './PWAInstallButton';
 
-export type SetupTab = 'media' | 'design' | 'audio' | 'control' | 'help';
+export type SetupTab = 'media' | 'slides' | 'design' | 'audio' | 'control' | 'help';
 
 const TABS: {
     id: SetupTab;
@@ -51,7 +52,8 @@ const TABS: {
     Icon: React.ComponentType<{ size?: number; weight?: 'duotone'; className?: string }>;
 }[] = [
     { id: 'media', label: 'Medien', Icon: Images },
-    { id: 'design', label: 'Design', Icon: Slideshow },
+    { id: 'slides', label: 'Folien', Icon: Slideshow },
+    { id: 'design', label: 'Design', Icon: Palette },
     { id: 'audio', label: 'Ton', Icon: MusicNotes },
     { id: 'control', label: 'Steuerung', Icon: SlidersHorizontal },
     { id: 'help', label: 'Anleitung', Icon: BookOpen },
@@ -145,6 +147,7 @@ export function SetupDialog({
     const configInputRef = useRef<HTMLInputElement | null>(null);
     const tabRefs = useRef<Record<SetupTab, HTMLButtonElement | null>>({
         media: null,
+        slides: null,
         design: null,
         audio: null,
         control: null,
@@ -425,15 +428,22 @@ export function SetupDialog({
                                                     </span>
                                                 )}
                                                 {hasWritableFolder && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onExportFolderConfig(themes.length > 0)}
-                                                        title="Aktuelle Einstellungen und Kapitel direkt als snapshow.json in den Ordner speichern"
-                                                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f4f4f5] hover:text-[#fb923c] underline underline-offset-2 decoration-[#3c3c46] hover:decoration-[#f97316] transition-colors cursor-pointer"
-                                                    >
-                                                        <FloppyDisk size={14} weight="duotone" className="shrink-0 text-[#f97316]" />
-                                                        snapshow.json speichern
-                                                    </button>
+                                                    <>
+                                                        {settings.autoSaveFolderConfig && (
+                                                            <span className="text-xs text-[#4ade80]">
+                                                                Schreibzugriff &amp; Auto-Save aktiv
+                                                            </span>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onExportFolderConfig(themes.length > 0)}
+                                                            title="Aktuelle Einstellungen und Kapitel direkt als snapshow.json in den Ordner speichern"
+                                                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f4f4f5] hover:text-[#fb923c] underline underline-offset-2 decoration-[#3c3c46] hover:decoration-[#f97316] transition-colors cursor-pointer"
+                                                        >
+                                                            <FloppyDisk size={14} weight="duotone" className="shrink-0 text-[#f97316]" />
+                                                            Einstellungen speichern
+                                                        </button>
+                                                    </>
                                                 )}
                                             </div>
                                         )}
@@ -716,7 +726,7 @@ export function SetupDialog({
                                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <FloppyDisk size={15} weight="duotone" className="text-[#f97316]" />
-                                        snapshow.json speichern
+                                        Einstellungen speichern
                                     </button>
                                     <button
                                         type="button"
@@ -726,7 +736,7 @@ export function SetupDialog({
                                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <UploadSimple size={15} weight="duotone" />
-                                        snapshow.json laden
+                                        Einstellungen laden
                                     </button>
                                 </div>
                             </div>
@@ -755,21 +765,10 @@ export function SetupDialog({
                         </div>
                     )}
 
-                    {/* TAB 2: FOLIEN & DESIGN */}
-                    {activeTab === 'design' && (
+                    {/* TAB 2: FOLIEN */}
+                    {activeTab === 'slides' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-                            <DesignPresetsPanel
-                                settings={settings}
-                                onSelectTitlePreset={onSelectTitlePreset}
-                                onUpdateTitleFont={(font) => onUpdateSettings({ titleFont: font })}
-                                onToggleShowSlideCategory={(enabled) =>
-                                    onUpdateSettings({ showSlideCategory: enabled })
-                                }
-                                onUpdateActiveTitleColors={onUpdateActiveTitleColors}
-                                onResetActiveTitleColors={onResetActiveTitleColors}
-                                onSelectMediaPreset={onSelectMediaPreset}
-                            />
-                            {/* Left column: Intro, Chapters, Outro */}
+                            {/* Left column: Intro & Chapter title cards */}
                             <div className="flex flex-col gap-5">
                                 <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
                                     <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Intro-Folie (Start)</h3>
@@ -833,147 +832,6 @@ export function SetupDialog({
                                 </section>
 
                                 <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
-                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Outro-Folie &amp; Ablauf</h3>
-                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Abschlussfolie am Ende anzeigen</span>
-                                        <input
-                                            type="checkbox"
-                                            checked={settings.outroEnabled}
-                                            onChange={(e) => onUpdateSettings({ outroEnabled: e.target.checked })}
-                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                        />
-                                    </label>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-outro-title" className="text-xs font-medium text-[#a1a1aa]">
-                                            Titel Ende
-                                        </label>
-                                        <input
-                                            id="opt-outro-title"
-                                            type="text"
-                                            value={settings.outroTitle}
-                                            placeholder="z. B. Vielen Dank!"
-                                            onChange={(e) => onUpdateSettings({ outroTitle: e.target.value })}
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
-                                        />
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-outro-subtitle" className="text-xs font-medium text-[#a1a1aa]">
-                                            Untertitel (optional)
-                                        </label>
-                                        <input
-                                            id="opt-outro-subtitle"
-                                            type="text"
-                                            value={settings.outroSubtitle}
-                                            placeholder="z. B. Schön, dass ihr dabei wart"
-                                            onChange={(e) => onUpdateSettings({ outroSubtitle: e.target.value })}
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
-                                        />
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <label htmlFor="opt-outro-duration" className="font-medium text-[#a1a1aa]">
-                                                Anzeigedauer Outro
-                                            </label>
-                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {formatSeconds(settings.outroDuration)}
-                                            </span>
-                                        </div>
-                                        <input
-                                            id="opt-outro-duration"
-                                            type="range"
-                                            min={2}
-                                            max={15}
-                                            step={0.5}
-                                            value={settings.outroDuration}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ outroDuration: parseFloat(e.target.value) })
-                                            }
-                                            className="w-full accent-[#f97316] cursor-pointer"
-                                        />
-                                    </div>
-                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7] pt-2 border-t border-[#2a2a30]">
-                                        <span>Präsentation endlos wiederholen</span>
-                                        <input
-                                            type="checkbox"
-                                            checked={settings.showLoop}
-                                            onChange={(e) => onUpdateSettings({ showLoop: e.target.checked })}
-                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                        />
-                                    </label>
-                                    {!settings.showLoop && (
-                                        <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                            <span>Sanft ausblenden am Ende (Bild &amp; Musik)</span>
-                                            <input
-                                                type="checkbox"
-                                                checked={settings.fadeOutOnEnd}
-                                                onChange={(e) =>
-                                                    onUpdateSettings({ fadeOutOnEnd: e.target.checked })
-                                                }
-                                                className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                            />
-                                        </label>
-                                    )}
-                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Einlass-Modus (Startbild pausiert mit Musik)</span>
-                                        <input
-                                            type="checkbox"
-                                            checked={settings.standbyMode}
-                                            onChange={(e) => onUpdateSettings({ standbyMode: e.target.checked })}
-                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                        />
-                                    </label>
-                                    <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
-                                        <label htmlFor="opt-media-sort" className="text-xs font-medium text-[#a1a1aa]">
-                                            Sortierung innerhalb der Kapitel
-                                        </label>
-                                        <select
-                                            id="opt-media-sort"
-                                            value={settings.mediaSort}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ mediaSort: e.target.value as MediaSortMode })
-                                            }
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                        >
-                                            <option value="name">Dateiname (natürlich, 1, 2, 10)</option>
-                                            <option value="date">Aufnahmedatum (EXIF, sonst Datei)</option>
-                                        </select>
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-slide-shuffle" className="text-xs font-medium text-[#a1a1aa]">
-                                            Zufallswiedergabe für Folien
-                                        </label>
-                                        <div className="flex items-center gap-2">
-                                            <select
-                                                id="opt-slide-shuffle"
-                                                value={settings.slideShuffle}
-                                                onChange={(e) =>
-                                                    onUpdateSettings({ slideShuffle: e.target.value as SlideShuffleMode })
-                                                }
-                                                className="flex-1 min-w-0 bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                            >
-                                                <option value="off">Aus (normale Reihenfolge)</option>
-                                                <option value="theme">Innerhalb jedes Kapitels mischen</option>
-                                                <option value="all">Alle Medien komplett mischen</option>
-                                            </select>
-                                            {settings.slideShuffle !== 'off' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={onReshuffleSlides}
-                                                    title="Reihenfolge neu mischen"
-                                                    aria-label="Reihenfolge neu mischen"
-                                                    className="h-[38px] px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] inline-flex items-center justify-center shrink-0 cursor-pointer"
-                                                >
-                                                    <Shuffle size={16} weight="duotone" className="text-[#f97316]" />
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                </section>
-                            </div>
-
-                            {/* Right column: Chapters & Transitions/Display */}
-                            <div className="flex flex-col gap-5">
-                                <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
                                     <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Kapitel-Titelfolien</h3>
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
                                         <span>Trennfolie vor jedem Thema anzeigen</span>
@@ -1016,236 +874,295 @@ export function SetupDialog({
                                         />
                                     </label>
                                 </section>
+                            </div>
 
-                                <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
-                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                        Übergänge &amp; Darstellung
-                                    </h3>
-                                    <div className="flex flex-col gap-1.5">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <label htmlFor="opt-slide-duration" className="font-medium text-[#a1a1aa]">
-                                                Anzeigedauer pro Bild
-                                            </label>
-                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {formatSeconds(settings.slideDuration)}
-                                            </span>
-                                        </div>
-                                        <input
-                                            id="opt-slide-duration"
-                                            type="range"
-                                            min={2}
-                                            max={20}
-                                            step={0.5}
-                                            value={settings.slideDuration}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ slideDuration: parseFloat(e.target.value) })
-                                            }
-                                            className="w-full accent-[#f97316] cursor-pointer"
-                                        />
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <label htmlFor="opt-trans-duration" className="font-medium text-[#a1a1aa]">
-                                                Übergangsdauer
-                                            </label>
-                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {formatSeconds(settings.transDuration)}
-                                            </span>
-                                        </div>
-                                        <input
-                                            id="opt-trans-duration"
-                                            type="range"
-                                            min={0.2}
-                                            max={3}
-                                            step={0.1}
-                                            value={settings.transDuration}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ transDuration: parseFloat(e.target.value) })
-                                            }
-                                            className="w-full accent-[#f97316] cursor-pointer"
-                                        />
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-trans-style" className="text-xs font-medium text-[#a1a1aa]">
-                                            Übergangs-Stil
+                            {/* Right column: Outro & Flow */}
+                            <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
+                                <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Outro-Folie &amp; Ablauf</h3>
+                                <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                    <span>Abschlussfolie am Ende anzeigen</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.outroEnabled}
+                                        onChange={(e) => onUpdateSettings({ outroEnabled: e.target.checked })}
+                                        className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                    />
+                                </label>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="opt-outro-title" className="text-xs font-medium text-[#a1a1aa]">
+                                        Titel Ende
+                                    </label>
+                                    <input
+                                        id="opt-outro-title"
+                                        type="text"
+                                        value={settings.outroTitle}
+                                        placeholder="z. B. Vielen Dank!"
+                                        onChange={(e) => onUpdateSettings({ outroTitle: e.target.value })}
+                                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="opt-outro-subtitle" className="text-xs font-medium text-[#a1a1aa]">
+                                        Untertitel (optional)
+                                    </label>
+                                    <input
+                                        id="opt-outro-subtitle"
+                                        type="text"
+                                        value={settings.outroSubtitle}
+                                        placeholder="z. B. Schön, dass ihr dabei wart"
+                                        onChange={(e) => onUpdateSettings({ outroSubtitle: e.target.value })}
+                                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <label htmlFor="opt-outro-duration" className="font-medium text-[#a1a1aa]">
+                                            Anzeigedauer Outro
                                         </label>
-                                        <select
-                                            id="opt-trans-style"
-                                            value={settings.transStyle}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ transStyle: e.target.value as TransitionStyle })
-                                            }
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                        >
-                                            <option value="crossfade">Sanftes Überblenden (Crossfade)</option>
-                                            <option value="zoom">Zoom-Fade</option>
-                                            <option value="slide">Seitliches Einschieben (Slide)</option>
-                                            <option value="cut">Harter Schnitt</option>
-                                        </select>
+                                        <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                            {formatSeconds(settings.outroDuration)}
+                                        </span>
                                     </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-portrait-mode" className="text-xs font-medium text-[#a1a1aa]">
-                                            Hochkant-Darstellung
-                                        </label>
-                                        <select
-                                            id="opt-portrait-mode"
-                                            value={settings.portraitMode}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ portraitMode: e.target.value as PortraitMode })
-                                            }
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                        >
-                                            <option value="blur">Weichgezeichnetes eigenes Bild im Hintergrund</option>
-                                            <option value="black">Schwarzer Rand</option>
-                                        </select>
-                                    </div>
-                                    <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
-                                        <label htmlFor="opt-caption-mode" className="text-xs font-medium text-[#a1a1aa]">
-                                            Dateinamen / Untertitel einblenden
-                                        </label>
-                                        <select
-                                            id="opt-caption-mode"
-                                            value={settings.captionMode}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ captionMode: e.target.value as CaptionMode })
-                                            }
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                        >
-                                            <option value="off">Aus (ruhige Leinwand)</option>
-                                            <option value="filename">Nur Dateiname unten links</option>
-                                            <option value="chapter_filename">Kapitel &amp; Dateiname unten links</option>
-                                        </select>
-                                    </div>
-                                    {settings.captionMode !== 'off' && (
-                                        <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                            <span>Nummern-Präfix aus Dateinamen entfernen</span>
-                                            <input
-                                                type="checkbox"
-                                                checked={settings.captionStripPrefix}
-                                                onChange={(e) =>
-                                                    onUpdateSettings({ captionStripPrefix: e.target.checked })
-                                                }
-                                                className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                            />
-                                        </label>
-                                    )}
+                                    <input
+                                        id="opt-outro-duration"
+                                        type="range"
+                                        min={2}
+                                        max={15}
+                                        step={0.5}
+                                        value={settings.outroDuration}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ outroDuration: parseFloat(e.target.value) })
+                                        }
+                                        className="w-full accent-[#f97316] cursor-pointer"
+                                    />
+                                </div>
+                                <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7] pt-2 border-t border-[#2a2a30]">
+                                    <span>Präsentation endlos wiederholen</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.showLoop}
+                                        onChange={(e) => onUpdateSettings({ showLoop: e.target.checked })}
+                                        className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                    />
+                                </label>
+                                {!settings.showLoop && (
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>EXIF-Aufnahmedatum einblenden (JPEG)</span>
+                                        <span>Sanft ausblenden am Ende (Bild &amp; Musik)</span>
                                         <input
                                             type="checkbox"
-                                            checked={settings.showExifDate}
-                                            onChange={(e) => onUpdateSettings({ showExifDate: e.target.checked })}
+                                            checked={settings.fadeOutOnEnd}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ fadeOutOnEnd: e.target.checked })
+                                            }
                                             className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
                                         />
                                     </label>
-                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Ken-Burns-Effekt (ruhiges Zoomen)</span>
-                                        <input
-                                            type="checkbox"
-                                            checked={settings.kenBurns}
-                                            onChange={(e) => onUpdateSettings({ kenBurns: e.target.checked })}
-                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                        />
+                                )}
+                                <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                    <span>Einlass-Modus (Startbild pausiert mit Musik)</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.standbyMode}
+                                        onChange={(e) => onUpdateSettings({ standbyMode: e.target.checked })}
+                                        className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                    />
+                                </label>
+                                <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
+                                    <label htmlFor="opt-media-sort" className="text-xs font-medium text-[#a1a1aa]">
+                                        Sortierung innerhalb der Kapitel
                                     </label>
-                                </section>
-
-                                <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                            Beamer-Feintuning
-                                        </h3>
-                                        {hasBeamerTuningChanged && (
+                                    <select
+                                        id="opt-media-sort"
+                                        value={settings.mediaSort}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ mediaSort: e.target.value as MediaSortMode })
+                                        }
+                                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                    >
+                                        <option value="name">Dateiname (natürlich, 1, 2, 10)</option>
+                                        <option value="date">Aufnahmedatum (EXIF, sonst Datei)</option>
+                                    </select>
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="opt-slide-shuffle" className="text-xs font-medium text-[#a1a1aa]">
+                                        Zufallswiedergabe für Folien
+                                    </label>
+                                    <div className="flex items-center gap-2">
+                                        <select
+                                            id="opt-slide-shuffle"
+                                            value={settings.slideShuffle}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ slideShuffle: e.target.value as SlideShuffleMode })
+                                            }
+                                            className="flex-1 min-w-0 bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                        >
+                                            <option value="off">Aus (normale Reihenfolge)</option>
+                                            <option value="theme">Innerhalb jedes Kapitels mischen</option>
+                                            <option value="all">Alle Medien komplett mischen</option>
+                                        </select>
+                                        {settings.slideShuffle !== 'off' && (
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    onUpdateSettings({
-                                                        safeAreaPct: 0,
-                                                        brightnessPct: 100,
-                                                        contrastPct: 100,
-                                                    })
-                                                }
-                                                className="text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors cursor-pointer"
+                                                onClick={onReshuffleSlides}
+                                                title="Reihenfolge neu mischen"
+                                                aria-label="Reihenfolge neu mischen"
+                                                className="h-[38px] px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] inline-flex items-center justify-center shrink-0 cursor-pointer"
                                             >
-                                                Zurücksetzen
+                                                <Shuffle size={16} weight="duotone" className="text-[#f97316]" />
                                             </button>
                                         )}
                                     </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <label htmlFor="opt-safe-area" className="font-medium text-[#a1a1aa]">
-                                                Randabstand (Overscan-Schutz)
-                                            </label>
-                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {settings.safeAreaPct} %
-                                            </span>
-                                        </div>
-                                        <input
-                                            id="opt-safe-area"
-                                            type="range"
-                                            min={0}
-                                            max={8}
-                                            step={0.5}
-                                            value={settings.safeAreaPct}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ safeAreaPct: parseFloat(e.target.value) })
-                                            }
-                                            className="w-full accent-[#f97316] cursor-pointer"
-                                        />
+                                </div>
+                            </section>
+                        </div>
+                    )}
+
+                    {/* TAB 3: DESIGN */}
+                    {activeTab === 'design' && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                            <DesignPresetsPanel
+                                settings={settings}
+                                onSelectTitlePreset={onSelectTitlePreset}
+                                onUpdateTitleFont={(font) => onUpdateSettings({ titleFont: font })}
+                                onToggleShowSlideCategory={(enabled) =>
+                                    onUpdateSettings({ showSlideCategory: enabled })
+                                }
+                                onUpdateActiveTitleColors={onUpdateActiveTitleColors}
+                                onResetActiveTitleColors={onResetActiveTitleColors}
+                                onSelectMediaPreset={onSelectMediaPreset}
+                            />
+
+                            <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
+                                <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
+                                    Übergänge &amp; Darstellung
+                                </h3>
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <label htmlFor="opt-slide-duration" className="font-medium text-[#a1a1aa]">
+                                            Anzeigedauer pro Bild
+                                        </label>
+                                        <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                            {formatSeconds(settings.slideDuration)}
+                                        </span>
                                     </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <label htmlFor="opt-brightness" className="font-medium text-[#a1a1aa]">
-                                                Helligkeit
-                                            </label>
-                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {settings.brightnessPct} %
-                                            </span>
-                                        </div>
-                                        <input
-                                            id="opt-brightness"
-                                            type="range"
-                                            min={70}
-                                            max={140}
-                                            step={1}
-                                            value={settings.brightnessPct}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ brightnessPct: parseInt(e.target.value, 10) })
-                                            }
-                                            className="w-full accent-[#f97316] cursor-pointer"
-                                        />
+                                    <input
+                                        id="opt-slide-duration"
+                                        type="range"
+                                        min={2}
+                                        max={20}
+                                        step={0.5}
+                                        value={settings.slideDuration}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ slideDuration: parseFloat(e.target.value) })
+                                        }
+                                        className="w-full accent-[#f97316] cursor-pointer"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <label htmlFor="opt-trans-duration" className="font-medium text-[#a1a1aa]">
+                                            Übergangsdauer
+                                        </label>
+                                        <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                            {formatSeconds(settings.transDuration)}
+                                        </span>
                                     </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <label htmlFor="opt-contrast" className="font-medium text-[#a1a1aa]">
-                                                Kontrast
-                                            </label>
-                                            <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {settings.contrastPct} %
-                                            </span>
-                                        </div>
-                                        <input
-                                            id="opt-contrast"
-                                            type="range"
-                                            min={70}
-                                            max={140}
-                                            step={1}
-                                            value={settings.contrastPct}
-                                            onChange={(e) =>
-                                                onUpdateSettings({ contrastPct: parseInt(e.target.value, 10) })
-                                            }
-                                            className="w-full accent-[#f97316] cursor-pointer"
-                                        />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={onOpenTestPattern}
-                                        className="mt-1 h-9 px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] hover:border-[#3c3c46] text-xs font-medium text-[#e4e4e7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                    <input
+                                        id="opt-trans-duration"
+                                        type="range"
+                                        min={0.2}
+                                        max={3}
+                                        step={0.1}
+                                        value={settings.transDuration}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ transDuration: parseFloat(e.target.value) })
+                                        }
+                                        className="w-full accent-[#f97316] cursor-pointer"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="opt-trans-style" className="text-xs font-medium text-[#a1a1aa]">
+                                        Übergangs-Stil
+                                    </label>
+                                    <select
+                                        id="opt-trans-style"
+                                        value={settings.transStyle}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ transStyle: e.target.value as TransitionStyle })
+                                        }
+                                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <FrameCorners size={16} weight="duotone" className="text-[#f97316]" />
-                                        <span>Beamer-Testbild anzeigen</span>
-                                    </button>
-                                </section>
-                            </div>
+                                        <option value="crossfade">Sanftes Überblenden (Crossfade)</option>
+                                        <option value="zoom">Zoom-Fade</option>
+                                        <option value="slide">Seitliches Einschieben (Slide)</option>
+                                        <option value="cut">Harter Schnitt</option>
+                                    </select>
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <label htmlFor="opt-portrait-mode" className="text-xs font-medium text-[#a1a1aa]">
+                                        Hochkant-Darstellung
+                                    </label>
+                                    <select
+                                        id="opt-portrait-mode"
+                                        value={settings.portraitMode}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ portraitMode: e.target.value as PortraitMode })
+                                        }
+                                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                    >
+                                        <option value="blur">Weichgezeichnetes eigenes Bild im Hintergrund</option>
+                                        <option value="black">Schwarzer Rand</option>
+                                    </select>
+                                </div>
+                                <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
+                                    <label htmlFor="opt-caption-mode" className="text-xs font-medium text-[#a1a1aa]">
+                                        Dateinamen / Untertitel einblenden
+                                    </label>
+                                    <select
+                                        id="opt-caption-mode"
+                                        value={settings.captionMode}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ captionMode: e.target.value as CaptionMode })
+                                        }
+                                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                    >
+                                        <option value="off">Aus (ruhige Leinwand)</option>
+                                        <option value="filename">Nur Dateiname unten links</option>
+                                        <option value="chapter_filename">Kapitel &amp; Dateiname unten links</option>
+                                    </select>
+                                </div>
+                                {settings.captionMode !== 'off' && (
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                        <span>Nummern-Präfix aus Dateinamen entfernen</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.captionStripPrefix}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ captionStripPrefix: e.target.checked })
+                                            }
+                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                        />
+                                    </label>
+                                )}
+                                <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                    <span>EXIF-Aufnahmedatum einblenden (JPEG)</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.showExifDate}
+                                        onChange={(e) => onUpdateSettings({ showExifDate: e.target.checked })}
+                                        className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                    />
+                                </label>
+                                <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                    <span>Ken-Burns-Effekt (ruhiges Zoomen)</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.kenBurns}
+                                        onChange={(e) => onUpdateSettings({ kenBurns: e.target.checked })}
+                                        className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                    />
+                                </label>
+                            </section>
                         </div>
                     )}
 
@@ -1389,78 +1306,173 @@ export function SetupDialog({
                         </div>
                     )}
 
-                    {/* TAB 4: STEUERUNG */}
+                    {/* TAB 5: STEUERUNG */}
                     {activeTab === 'control' && (
-                        <div className="flex flex-col gap-5">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
                             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                                 <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                    Beamer-Komfort &amp; Steuerung
+                                    Bedienung &amp; Komfort
                                 </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
-                                    <div className="flex flex-col gap-3.5">
-                                        <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                            <span>Bildschirm wach halten (kein Standby)</span>
-                                            <input
-                                                type="checkbox"
-                                                checked={settings.wakeLockEnabled}
-                                                onChange={(e) =>
-                                                    onUpdateSettings({ wakeLockEnabled: e.target.checked })
-                                                }
-                                                className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                            />
-                                        </label>
-                                        <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                            <span>Klick links / rechts auf Bühne blättert</span>
-                                            <input
-                                                type="checkbox"
-                                                checked={settings.stageClickNav}
-                                                onChange={(e) =>
-                                                    onUpdateSettings({ stageClickNav: e.target.checked })
-                                                }
-                                                className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                            />
-                                        </label>
-                                        <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                            <span>
-                                                Auto-Save für <span className="font-mono text-xs text-[#c4c4cc]">snapshow.json</span>{' '}
-                                                <span className="text-xs text-[#8e8e98]">(bei Schreibzugriff)</span>
-                                            </span>
-                                            <input
-                                                type="checkbox"
-                                                checked={settings.autoSaveFolderConfig}
-                                                onChange={(e) =>
-                                                    onUpdateSettings({ autoSaveFolderConfig: e.target.checked })
-                                                }
-                                                className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
-                                            />
-                                        </label>
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="opt-presenter-mode" className="text-xs font-medium text-[#a1a1aa]">
-                                            Bild↑ / Bild↓ Tasten (Funk-Presenter)
-                                        </label>
-                                        <select
-                                            id="opt-presenter-mode"
-                                            value={settings.presenterKeyMode}
+                                <div className="flex flex-col gap-3.5">
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                        <span>Bildschirm wach halten (kein Standby)</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.wakeLockEnabled}
                                             onChange={(e) =>
-                                                onUpdateSettings({ presenterKeyMode: e.target.value as PresenterKeyMode })
+                                                onUpdateSettings({ wakeLockEnabled: e.target.checked })
                                             }
-                                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
-                                        >
-                                            <option value="slide">Nächstes / vorheriges Medium (Presenter-Standard)</option>
-                                            <option value="theme">Nächstes / vorheriges Kapitel</option>
-                                        </select>
-                                    </div>
+                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                        />
+                                    </label>
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                        <span>Klick links / rechts auf Bühne blättert</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.stageClickNav}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ stageClickNav: e.target.checked })
+                                            }
+                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                        />
+                                    </label>
+                                    <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                        <span>
+                                            Auto-Save für <span className="font-mono text-xs text-[#c4c4cc]">snapshow.json</span>{' '}
+                                            <span className="text-xs text-[#8e8e98]">(bei Schreibzugriff)</span>
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.autoSaveFolderConfig}
+                                            onChange={(e) =>
+                                                onUpdateSettings({ autoSaveFolderConfig: e.target.checked })
+                                            }
+                                            className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                        />
+                                    </label>
                                 </div>
+                                <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
+                                    <label htmlFor="opt-presenter-mode" className="text-xs font-medium text-[#a1a1aa]">
+                                        Bild↑ / Bild↓ Tasten (Funk-Presenter)
+                                    </label>
+                                    <select
+                                        id="opt-presenter-mode"
+                                        value={settings.presenterKeyMode}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ presenterKeyMode: e.target.value as PresenterKeyMode })
+                                        }
+                                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
+                                    >
+                                        <option value="slide">Nächstes / vorheriges Medium (Presenter-Standard)</option>
+                                        <option value="theme">Nächstes / vorheriges Kapitel</option>
+                                    </select>
+                                </div>
+                            </section>
+
+                            <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
+                                        Beamer-Feintuning
+                                    </h3>
+                                    {hasBeamerTuningChanged && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onUpdateSettings({
+                                                    safeAreaPct: 0,
+                                                    brightnessPct: 100,
+                                                    contrastPct: 100,
+                                                })
+                                            }
+                                            className="text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors cursor-pointer"
+                                        >
+                                            Zurücksetzen
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <label htmlFor="opt-safe-area" className="font-medium text-[#a1a1aa]">
+                                            Randabstand (Overscan-Schutz)
+                                        </label>
+                                        <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                            {settings.safeAreaPct} %
+                                        </span>
+                                    </div>
+                                    <input
+                                        id="opt-safe-area"
+                                        type="range"
+                                        min={0}
+                                        max={8}
+                                        step={0.5}
+                                        value={settings.safeAreaPct}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ safeAreaPct: parseFloat(e.target.value) })
+                                        }
+                                        className="w-full accent-[#f97316] cursor-pointer"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <label htmlFor="opt-brightness" className="font-medium text-[#a1a1aa]">
+                                            Helligkeit
+                                        </label>
+                                        <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                            {settings.brightnessPct} %
+                                        </span>
+                                    </div>
+                                    <input
+                                        id="opt-brightness"
+                                        type="range"
+                                        min={70}
+                                        max={140}
+                                        step={1}
+                                        value={settings.brightnessPct}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ brightnessPct: parseInt(e.target.value, 10) })
+                                        }
+                                        className="w-full accent-[#f97316] cursor-pointer"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <label htmlFor="opt-contrast" className="font-medium text-[#a1a1aa]">
+                                            Kontrast
+                                        </label>
+                                        <span className="font-semibold text-[#f4f4f5] tabular-nums">
+                                            {settings.contrastPct} %
+                                        </span>
+                                    </div>
+                                    <input
+                                        id="opt-contrast"
+                                        type="range"
+                                        min={70}
+                                        max={140}
+                                        step={1}
+                                        value={settings.contrastPct}
+                                        onChange={(e) =>
+                                            onUpdateSettings({ contrastPct: parseInt(e.target.value, 10) })
+                                        }
+                                        className="w-full accent-[#f97316] cursor-pointer"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={onOpenTestPattern}
+                                    className="mt-1 h-9 px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] hover:border-[#3c3c46] text-xs font-medium text-[#e4e4e7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                >
+                                    <FrameCorners size={16} weight="duotone" className="text-[#f97316]" />
+                                    <span>Beamer-Testbild anzeigen</span>
+                                </button>
                             </section>
                         </div>
                     )}
 
-                    {/* TAB 5: ANLEITUNG */}
+                    {/* TAB 6: ANLEITUNG */}
                     {activeTab === 'help' && <HelpTabContent />}
                 </div>
 
-                {/* Persistent Footer across all 5 tabs */}
+                {/* Persistent Footer across all 6 tabs */}
                 <footer className="px-6 py-4 border-t border-[#2a2a30] bg-[#111113] flex items-center justify-between gap-4 flex-wrap shrink-0">
                     <span className="text-sm text-[#a1a1aa] tabular-nums">
                         {activeTotalMedia === 0

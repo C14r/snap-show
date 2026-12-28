@@ -276,7 +276,11 @@ export default function App() {
             );
             writeConfigToDirectorySilent(handle, FOLDER_CONFIG_FILENAME, json)
                 .then((ok) => {
-                    if (ok) setFolderConfigStatus('saved');
+                    if (ok) {
+                        setFolderConfigStatus('saved');
+                    } else {
+                        setHasWritableFolder(false);
+                    }
                 })
                 .catch(() => {});
         }, 900);
@@ -1193,6 +1197,11 @@ export default function App() {
             directoryHandleRef.current = lastSavedFolder.handle;
             setHasWritableFolder(writable);
             applyParsedLibrary(library);
+            if (!writable) {
+                window.setTimeout(() => {
+                    showToast('Nur Lesezugriff erhalten – klicke bei Bedarf auf „Einstellungen speichern“');
+                }, 100);
+            }
         } catch {
             showToast('Ordner konnte nicht erneut geöffnet werden – bitte neu wählen');
         }
@@ -1237,8 +1246,11 @@ export default function App() {
             const parsed = await parseDataTransfer(dataTransfer, settingsRef.current.stripPrefix);
             const droppedHandle = handlePromise ? await handlePromise : null;
             directoryHandleRef.current = droppedHandle;
-            setHasWritableFolder(!!droppedHandle);
+            let droppedWritable = false;
             if (droppedHandle) {
+                droppedWritable = droppedHandle.queryPermission
+                    ? (await droppedHandle.queryPermission({ mode: 'readwrite' }).catch(() => 'denied')) === 'granted'
+                    : true;
                 saveLastDirectoryHandle(droppedHandle, droppedHandle.name);
                 setLastSavedFolder({
                     name: droppedHandle.name,
@@ -1246,6 +1258,7 @@ export default function App() {
                     savedAt: new Date().toISOString(),
                 });
             }
+            setHasWritableFolder(droppedWritable);
             applyParsedLibrary(parsed, 'ordner');
         },
         [applyParsedLibrary, handleZipFileSelected]
@@ -1625,6 +1638,7 @@ export default function App() {
                         orders
                     );
                     await writeConfigToDirectory(dirHandle, FOLDER_CONFIG_FILENAME, json);
+                    setHasWritableFolder(true);
                     setFolderConfigStatus('saved');
                     showToast('snapshow.json direkt im Ordner gespeichert');
                     return;

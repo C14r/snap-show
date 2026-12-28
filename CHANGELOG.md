@@ -28,7 +28,7 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
     - **Verlustfreier ZIP-Export & -Import** direkt im Tab *Medien* (alle Fotos, Videos inkl. ausgeblendeter Medien, Musik und `snapshow.json`, ohne Neukompression via `fflate`).
     - Direktes Zurückspeichern und standardmäßig aktives **Auto-Save** via File System Access API (Chrome/Edge) sowie **„Letzten Ordner wieder öffnen“** via IndexedDB.
 - **PWA / Offline-Modus**: Installierbare Web-App mit Service Worker, Manifest, PNG-/SVG-Icons, In-App-Install-Button (inkl. iOS-Anleitung) und Offline-Indikator.
-- **Tab-Einstellungen & Anleitung**: Aufgeräumter 5-Tab-Dialog (**Medien**, **Design**, **Ton**, **Steuerung**, **Anleitung**) mit Phosphor Duotone Icons, ausgeblendetem Scrollbalken in der Tab-Leiste und deutlichem Hinweis auf 100 % lokale Verarbeitung ohne Upload.
+- **Tab-Einstellungen & Anleitung**: Aufgeräumter 6-Tab-Dialog (**Medien**, **Folien**, **Design**, **Ton**, **Steuerung**, **Anleitung**) mit Phosphor Duotone Icons, ausgeblendetem Scrollbalken in der Tab-Leiste und deutlichem Hinweis auf 100 % lokale Verarbeitung ohne Upload.
 
 ### Geändert
 - Doppelte Auswahlfelder (*Stil der Titelfolien* und *Bild- & Video-Rahmung*) zugunsten der Design-Presets entfernt.

@@ -382,28 +382,37 @@ export async function readFolderFromHandle(
     stripPrefix: boolean
 ): Promise<ReopenedFolderResult> {
     let writable = true;
-    if (dirHandle.queryPermission) {
-        const rwCurrent = await dirHandle.queryPermission({ mode: 'readwrite' });
-        if (rwCurrent === 'granted') {
+    if (dirHandle.requestPermission) {
+        let rw: PermissionState = 'denied';
+        try {
+            // Call requestPermission FIRST without a preceding await so browser user activation stays intact
+            rw = await dirHandle.requestPermission({ mode: 'readwrite' });
+        } catch {
+            rw = 'denied';
+        }
+        if (rw === 'granted') {
             writable = true;
-        } else if (dirHandle.requestPermission) {
-            const rw = await dirHandle
-                .requestPermission({ mode: 'readwrite' })
-                .catch(() => 'denied' as PermissionState);
-            if (rw === 'granted') {
-                writable = true;
-            } else {
-                writable = false;
-                const roCurrent = await dirHandle.queryPermission({ mode: 'read' });
-                if (roCurrent !== 'granted') {
-                    const ro = await dirHandle.requestPermission({ mode: 'read' });
-                    if (ro !== 'granted') {
-                        throw new Error('PERMISSION_DENIED');
-                    }
-                }
-            }
         } else {
             writable = false;
+            let ro: PermissionState = 'denied';
+            if (dirHandle.queryPermission) {
+                ro = await dirHandle
+                    .queryPermission({ mode: 'read' })
+                    .catch(() => 'denied' as PermissionState);
+            }
+            if (ro !== 'granted') {
+                ro = await dirHandle
+                    .requestPermission({ mode: 'read' })
+                    .catch(() => 'denied' as PermissionState);
+            }
+            if (ro !== 'granted') {
+                throw new Error('PERMISSION_DENIED');
+            }
+        }
+    } else if (dirHandle.queryPermission) {
+        const rwCurrent = await dirHandle.queryPermission({ mode: 'readwrite' });
+        writable = rwCurrent === 'granted';
+        if (!writable) {
             const roCurrent = await dirHandle.queryPermission({ mode: 'read' });
             if (roCurrent !== 'granted') {
                 throw new Error('PERMISSION_DENIED');
