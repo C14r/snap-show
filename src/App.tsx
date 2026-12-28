@@ -1186,14 +1186,11 @@ export default function App() {
     const handleReopenLastFolder = useCallback(async () => {
         if (!lastSavedFolder) return;
         try {
-            const library = await readFolderFromHandle(
+            const { library, writable } = await readFolderFromHandle(
                 lastSavedFolder.handle,
                 settingsRef.current.stripPrefix
             );
             directoryHandleRef.current = lastSavedFolder.handle;
-            const writable = lastSavedFolder.handle.queryPermission
-                ? (await lastSavedFolder.handle.queryPermission({ mode: 'readwrite' })) === 'granted'
-                : true;
             setHasWritableFolder(writable);
             applyParsedLibrary(library);
         } catch {

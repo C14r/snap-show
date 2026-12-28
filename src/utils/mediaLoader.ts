@@ -372,27 +372,51 @@ export async function openFolderWithPicker(
     };
 }
 
+export interface ReopenedFolderResult {
+    library: ParsedMediaLibrary;
+    writable: boolean;
+}
+
 export async function readFolderFromHandle(
     dirHandle: FileSystemDirectoryHandleLike,
     stripPrefix: boolean
-): Promise<ParsedMediaLibrary> {
+): Promise<ReopenedFolderResult> {
+    let writable = true;
     if (dirHandle.queryPermission) {
-        const current = await dirHandle.queryPermission({ mode: 'read' });
-        if (current !== 'granted' && dirHandle.requestPermission) {
-            // Try readwrite first so direct snapshow.json save works immediately
-            const rw = await dirHandle.requestPermission({ mode: 'readwrite' }).catch(() => 'denied' as PermissionState);
-            if (rw !== 'granted') {
-                const ro = await dirHandle.requestPermission({ mode: 'read' });
-                if (ro !== 'granted') {
-                    throw new Error('PERMISSION_DENIED');
+        const rwCurrent = await dirHandle.queryPermission({ mode: 'readwrite' });
+        if (rwCurrent === 'granted') {
+            writable = true;
+        } else if (dirHandle.requestPermission) {
+            const rw = await dirHandle
+                .requestPermission({ mode: 'readwrite' })
+                .catch(() => 'denied' as PermissionState);
+            if (rw === 'granted') {
+                writable = true;
+            } else {
+                writable = false;
+                const roCurrent = await dirHandle.queryPermission({ mode: 'read' });
+                if (roCurrent !== 'granted') {
+                    const ro = await dirHandle.requestPermission({ mode: 'read' });
+                    if (ro !== 'granted') {
+                        throw new Error('PERMISSION_DENIED');
+                    }
                 }
+            }
+        } else {
+            writable = false;
+            const roCurrent = await dirHandle.queryPermission({ mode: 'read' });
+            if (roCurrent !== 'granted') {
+                throw new Error('PERMISSION_DENIED');
             }
         }
     }
 
     const collected: ParsedEntryFile[] = [];
     await traverseDirectoryHandle(dirHandle, dirHandle.name, collected);
-    return parseEntryFiles(collected, stripPrefix);
+    return {
+        library: parseEntryFiles(collected, stripPrefix),
+        writable,
+    };
 }
 
 export async function writeConfigToDirectorySilent(
