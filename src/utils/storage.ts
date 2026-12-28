@@ -5,9 +5,9 @@ import {
     PlayerSettings,
     STORAGE_KEY,
     ThemePresetOverride,
-} from '../types/player';
-import { sanitizeMediaFrame, sanitizeTitleFont, sanitizeTitleStyleColors } from './designPresets';
-import { detectInitialLang, getDefaultIntroOutro } from '../i18n';
+} from '@/types/player';
+import { sanitizeMediaFrame, sanitizeTitleFont, sanitizeTitleStyleColors } from '@/utils/designPresets';
+import { detectInitialLang, getDefaultIntroOutro } from '@/i18n';
 
 const AUTOSAVE_DEFAULT_MIGRATION_KEY = 'beamer_foto_player_autosave_default_v1';
 

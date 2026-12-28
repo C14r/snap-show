@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioTrack, PlayerSettings, VideoAudioMode } from '../types/player';
+import { AudioTrack, PlayerSettings, VideoAudioMode } from '@/types/player';
 
 interface UseAudioEngineOptions {
     settings: PlayerSettings;

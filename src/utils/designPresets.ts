@@ -7,7 +7,7 @@ import {
     TitleFontStyle,
     TitleStyle,
     TitleStyleColorsMap,
-} from '../types/player';
+} from '@/types/player';
 
 export interface TitleFontOption {
     id: TitleFontStyle;

@@ -9,16 +9,16 @@ import {
     ThemeGroup,
     VIDEO_EXTS,
     ZipProgress,
-} from '../types/player';
+} from '@/types/player';
 import {
     ParsedEntryFile,
     ParsedMediaLibrary,
     extractThemeOverrides,
     getExtension,
     parseEntryFiles,
-} from './mediaLoader';
-import { buildFolderConfigJson } from './storage';
-import { Lang, isSelectedFilesLabel } from '../i18n';
+} from '@/utils/mediaLoader';
+import { buildFolderConfigJson } from '@/utils/storage';
+import { Lang, isSelectedFilesLabel } from '@/i18n';
 
 const MIME_BY_EXT: Record<string, string> = {
     jpg: 'image/jpeg',

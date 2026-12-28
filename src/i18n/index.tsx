@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import de from './de.json';
-import en from './en.json';
+import de from '@/i18n/de.json';
+import en from '@/i18n/en.json';
 
 export type Lang = 'en' | 'de';
 export type Messages = typeof en;

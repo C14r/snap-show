@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { X } from '@phosphor-icons/react';
-import { useI18n } from '../i18n';
+import { XIcon } from '@phosphor-icons/react';
+import { useI18n } from '@/i18n';
 
 interface TestPatternOverlayProps {
     open: boolean;
@@ -189,7 +189,7 @@ export function TestPatternOverlay({
                 aria-label={m.testPattern.closeAria}
                 className="fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] h-10 px-3.5 rounded-xl bg-black/80 hover:bg-[#1b1b20] border border-white/20 text-xs font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-                <X size={16} weight="duotone" />
+                <XIcon size={16} weight="duotone" />
                 <span>{m.testPattern.closeButton}</span>
             </button>
         </div>

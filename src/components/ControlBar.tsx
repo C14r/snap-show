@@ -1,27 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-    ArrowClockwise,
-    CaretLeft,
-    CaretRight,
-    CornersIn,
-    CornersOut,
-    DotsThree,
-    EyeSlash,
-    MusicNotes,
-    Pause,
-    Play,
-    Prohibit,
-    SkipBack,
-    SkipForward,
-    SlidersHorizontal,
-    SpeakerHigh,
-    SpeakerSlash,
-    SquaresFour,
-    Star,
-    X,
+    ArrowClockwiseIcon,
+    CaretLeftIcon,
+    CaretRightIcon,
+    CornersInIcon,
+    CornersOutIcon,
+    DotsThreeIcon,
+    EyeSlashIcon,
+    MusicNotesIcon,
+    PauseIcon,
+    PlayIcon,
+    ProhibitIcon,
+    SkipBackIcon,
+    SkipForwardIcon,
+    SlidersHorizontalIcon,
+    SpeakerHighIcon,
+    SpeakerSlashIcon,
+    SquaresFourIcon,
+    StarIcon,
+    XIcon,
 } from '@phosphor-icons/react';
-import { SequenceSlide } from '../types/player';
-import { useI18n } from '../i18n';
+import { SequenceSlide } from '@/types/player';
+import { useI18n } from '@/i18n';
 
 interface ControlBarProps {
     visible: boolean;
@@ -209,14 +209,14 @@ export function ControlBar({
                                 aria-label={m.controls.closeMenuAria}
                                 className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-white active:bg-white/10 transition-colors cursor-pointer"
                             >
-                                <X size={18} weight="duotone" />
+                                <XIcon size={18} weight="duotone" />
                             </button>
                         </div>
 
                         {currentTrackName && (
                             <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/8">
                                 <div className="flex items-center gap-2 min-w-0 text-xs text-[#e4e4e7]">
-                                    <MusicNotes
+                                    <MusicNotesIcon
                                         size={16}
                                         weight="duotone"
                                         className="text-[#f97316] shrink-0"
@@ -233,7 +233,7 @@ export function ControlBar({
                                         aria-label={m.controls.nextTrackAria}
                                         className="h-9 px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-[#f4f4f5] bg-white/8 active:bg-white/16 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
                                     >
-                                        <SkipForward size={15} weight="duotone" />
+                                        <SkipForwardIcon size={15} weight="duotone" />
                                         <span>{m.controls.nextTrack}</span>
                                     </button>
                                 )}
@@ -251,9 +251,9 @@ export function ControlBar({
                                 }`}
                             >
                                 {isMuted ? (
-                                    <SpeakerSlash size={18} weight="duotone" />
+                                    <SpeakerSlashIcon size={18} weight="duotone" />
                                 ) : (
-                                    <SpeakerHigh size={18} weight="duotone" />
+                                    <SpeakerHighIcon size={18} weight="duotone" />
                                 )}
                             </button>
                             <div className="flex-1 min-w-0 flex flex-col gap-1">
@@ -286,7 +286,7 @@ export function ControlBar({
                                 onClick={onPrevTheme}
                                 className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
                             >
-                                <SkipBack size={18} weight="duotone" className="shrink-0" />
+                                <SkipBackIcon size={18} weight="duotone" className="shrink-0" />
                                 <span className="truncate">{m.controls.prevChapter}</span>
                             </button>
                             <button
@@ -294,7 +294,7 @@ export function ControlBar({
                                 onClick={onNextTheme}
                                 className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
                             >
-                                <SkipForward size={18} weight="duotone" className="shrink-0" />
+                                <SkipForwardIcon size={18} weight="duotone" className="shrink-0" />
                                 <span className="truncate">{m.controls.nextChapter}</span>
                             </button>
 
@@ -308,7 +308,7 @@ export function ControlBar({
                                             : 'text-[#e4e4e7] bg-white/5 active:bg-white/14 border-white/8'
                                     }`}
                                 >
-                                    <Star size={17} weight="duotone" className="shrink-0" />
+                                    <StarIcon size={17} weight="duotone" className="shrink-0" />
                                     <span className="truncate">
                                         {isCurrentFavorite
                                             ? m.controls.favoriteActive
@@ -324,7 +324,7 @@ export function ControlBar({
                                         onClick={onRotateCurrentSlide}
                                         className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
                                     >
-                                        <ArrowClockwise
+                                        <ArrowClockwiseIcon
                                             size={18}
                                             weight="duotone"
                                             className="shrink-0 text-[#fb923c]"
@@ -336,7 +336,7 @@ export function ControlBar({
                                         onClick={() => runAndCloseMenu(onHideCurrentSlide)}
                                         className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#fca5a5] bg-[#7f1d1d]/25 active:bg-[#7f1d1d]/40 border border-[#f87171]/20 transition-colors cursor-pointer min-w-0"
                                     >
-                                        <Prohibit size={18} weight="duotone" className="shrink-0" />
+                                        <ProhibitIcon size={18} weight="duotone" className="shrink-0" />
                                         <span className="truncate">{m.controls.hide}</span>
                                     </button>
                                 </>
@@ -351,7 +351,7 @@ export function ControlBar({
                                         : 'text-[#e4e4e7] bg-white/5 active:bg-white/14 border-white/8'
                                 }`}
                             >
-                                <EyeSlash size={18} weight="duotone" className="shrink-0" />
+                                <EyeSlashIcon size={18} weight="duotone" className="shrink-0" />
                                 <span className="truncate">
                                     {isBlackout ? m.controls.resumePicture : m.controls.blackout}
                                 </span>
@@ -367,9 +367,9 @@ export function ControlBar({
                                 }`}
                             >
                                 {isMuted ? (
-                                    <SpeakerSlash size={18} weight="duotone" className="shrink-0" />
+                                    <SpeakerSlashIcon size={18} weight="duotone" className="shrink-0" />
                                 ) : (
-                                    <SpeakerHigh size={18} weight="duotone" className="shrink-0" />
+                                    <SpeakerHighIcon size={18} weight="duotone" className="shrink-0" />
                                 )}
                                 <span className="truncate">
                                     {isMuted ? m.controls.soundOn : m.controls.soundOff}
@@ -381,7 +381,7 @@ export function ControlBar({
                                 onClick={() => runAndCloseMenu(onOpenSettings)}
                                 className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
                             >
-                                <SlidersHorizontal
+                                <SlidersHorizontalIcon
                                     size={18}
                                     weight="duotone"
                                     className="shrink-0"
@@ -395,9 +395,9 @@ export function ControlBar({
                                 className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
                             >
                                 {isFullscreen ? (
-                                    <CornersIn size={18} weight="duotone" className="shrink-0" />
+                                    <CornersInIcon size={18} weight="duotone" className="shrink-0" />
                                 ) : (
-                                    <CornersOut size={18} weight="duotone" className="shrink-0" />
+                                    <CornersOutIcon size={18} weight="duotone" className="shrink-0" />
                                 )}
                                 <span className="truncate">
                                     {isFullscreen
@@ -451,7 +451,7 @@ export function ControlBar({
                                 aria-label={m.controls.prevItem}
                                 className="h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center text-[#e4e4e7] active:bg-white/12 active:scale-95 transition-all cursor-pointer"
                             >
-                                <CaretLeft size={23} weight="duotone" />
+                                <CaretLeftIcon size={23} weight="duotone" />
                             </button>
 
                             <button
@@ -460,7 +460,7 @@ export function ControlBar({
                                 aria-label={m.controls.overviewAria}
                                 className="h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center text-[#e4e4e7] active:bg-white/12 active:scale-95 transition-all cursor-pointer"
                             >
-                                <SquaresFour size={22} weight="duotone" />
+                                <SquaresFourIcon size={22} weight="duotone" />
                             </button>
 
                             <button
@@ -476,9 +476,9 @@ export function ControlBar({
                                 className="h-12 min-w-[60px] flex-[1.4] rounded-xl inline-flex items-center justify-center bg-[#f97316] active:bg-[#fb923c] text-[#09090b] active:scale-95 transition-all cursor-pointer shadow-[0_6px_18px_rgba(249,115,22,0.32)]"
                             >
                                 {isPlaying && !isBlackout ? (
-                                    <Pause size={23} weight="duotone" />
+                                    <PauseIcon size={23} weight="duotone" />
                                 ) : (
-                                    <Play size={23} weight="duotone" className="ml-0.5" />
+                                    <PlayIcon size={23} weight="duotone" className="ml-0.5" />
                                 )}
                             </button>
 
@@ -488,7 +488,7 @@ export function ControlBar({
                                 aria-label={m.controls.nextItem}
                                 className="h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center text-[#e4e4e7] active:bg-white/12 active:scale-95 transition-all cursor-pointer"
                             >
-                                <CaretRight size={23} weight="duotone" />
+                                <CaretRightIcon size={23} weight="duotone" />
                             </button>
 
                             <button
@@ -505,9 +505,9 @@ export function ControlBar({
                                 }`}
                             >
                                 {mobileMenuOpen ? (
-                                    <X size={21} weight="duotone" />
+                                    <XIcon size={21} weight="duotone" />
                                 ) : (
-                                    <DotsThree size={24} weight="bold" />
+                                    <DotsThreeIcon size={24} weight="bold" />
                                 )}
                             </button>
                         </div>
@@ -524,7 +524,7 @@ export function ControlBar({
                                 aria-label={m.controls.prevChapter}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
-                                <SkipBack size={19} weight="duotone" />
+                                <SkipBackIcon size={19} weight="duotone" />
                             </button>
                             <button
                                 type="button"
@@ -533,7 +533,7 @@ export function ControlBar({
                                 aria-label={m.controls.prevItem}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
-                                <CaretLeft size={20} weight="duotone" />
+                                <CaretLeftIcon size={20} weight="duotone" />
                             </button>
                             <button
                                 type="button"
@@ -543,9 +543,9 @@ export function ControlBar({
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] active:scale-95 transition-all cursor-pointer mx-0.5"
                             >
                                 {isPlaying ? (
-                                    <Pause size={19} weight="duotone" />
+                                    <PauseIcon size={19} weight="duotone" />
                                 ) : (
-                                    <Play size={19} weight="duotone" className="ml-0.5" />
+                                    <PlayIcon size={19} weight="duotone" className="ml-0.5" />
                                 )}
                             </button>
                             <button
@@ -555,7 +555,7 @@ export function ControlBar({
                                 aria-label={m.controls.nextItem}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
-                                <CaretRight size={20} weight="duotone" />
+                                <CaretRightIcon size={20} weight="duotone" />
                             </button>
                             <button
                                 type="button"
@@ -564,7 +564,7 @@ export function ControlBar({
                                 aria-label={m.controls.nextChapter}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
-                                <SkipForward size={19} weight="duotone" />
+                                <SkipForwardIcon size={19} weight="duotone" />
                             </button>
                         </div>
 
@@ -598,7 +598,7 @@ export function ControlBar({
                                                 aria-label={m.controls.nextTrackAria}
                                                 className="inline-flex items-center justify-center w-5 h-5 rounded text-[#a1a1aa] hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
                                             >
-                                                <SkipForward size={13} weight="duotone" />
+                                                <SkipForwardIcon size={13} weight="duotone" />
                                             </button>
                                         )}
                                     </span>
@@ -628,7 +628,7 @@ export function ControlBar({
                                             : 'text-[#a1a1aa] hover:text-[#fb923c]'
                                     }`}
                                 >
-                                    <Star size={18} weight="duotone" />
+                                    <StarIcon size={18} weight="duotone" />
                                 </button>
                             )}
                             {canHideCurrent && (
@@ -640,7 +640,7 @@ export function ControlBar({
                                         aria-label={m.controls.rotateAria}
                                         className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-[#fb923c] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                                     >
-                                        <ArrowClockwise size={18} weight="duotone" />
+                                        <ArrowClockwiseIcon size={18} weight="duotone" />
                                     </button>
                                     <button
                                         type="button"
@@ -649,7 +649,7 @@ export function ControlBar({
                                         aria-label={m.controls.hideAria}
                                         className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-[#f87171] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                                     >
-                                        <Prohibit size={18} weight="duotone" />
+                                        <ProhibitIcon size={18} weight="duotone" />
                                     </button>
                                 </>
                             )}
@@ -660,7 +660,7 @@ export function ControlBar({
                                 aria-label={m.controls.overviewAria}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
-                                <SquaresFour size={19} weight="duotone" />
+                                <SquaresFourIcon size={19} weight="duotone" />
                             </button>
                             <button
                                 type="button"
@@ -677,7 +677,7 @@ export function ControlBar({
                                         : 'text-[#e4e4e7]'
                                 }`}
                             >
-                                <EyeSlash size={19} weight="duotone" />
+                                <EyeSlashIcon size={19} weight="duotone" />
                             </button>
 
                             {/* Desktop volume button + floating popup slider */}
@@ -723,12 +723,12 @@ export function ControlBar({
                                         >
                                             {isMuted ? (
                                                 <>
-                                                    <SpeakerHigh size={15} weight="duotone" />
+                                                    <SpeakerHighIcon size={15} weight="duotone" />
                                                     <span>{m.controls.unmuteShortcut}</span>
                                                 </>
                                             ) : (
                                                 <>
-                                                    <SpeakerSlash size={15} weight="duotone" />
+                                                    <SpeakerSlashIcon size={15} weight="duotone" />
                                                     <span>{m.controls.muteShortcut}</span>
                                                 </>
                                             )}
@@ -750,9 +750,9 @@ export function ControlBar({
                                     }`}
                                 >
                                     {isMuted ? (
-                                        <SpeakerSlash size={19} weight="duotone" />
+                                        <SpeakerSlashIcon size={19} weight="duotone" />
                                     ) : (
-                                        <SpeakerHigh size={19} weight="duotone" />
+                                        <SpeakerHighIcon size={19} weight="duotone" />
                                     )}
                                 </button>
                             </div>
@@ -764,7 +764,7 @@ export function ControlBar({
                                 aria-label={m.controls.settingsAria}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
-                                <SlidersHorizontal size={19} weight="duotone" />
+                                <SlidersHorizontalIcon size={19} weight="duotone" />
                             </button>
                             <button
                                 type="button"
@@ -778,9 +778,9 @@ export function ControlBar({
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 {isFullscreen ? (
-                                    <CornersIn size={19} weight="duotone" />
+                                    <CornersInIcon size={19} weight="duotone" />
                                 ) : (
-                                    <CornersOut size={19} weight="duotone" />
+                                    <CornersOutIcon size={19} weight="duotone" />
                                 )}
                             </button>
                         </div>

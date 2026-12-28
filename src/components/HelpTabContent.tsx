@@ -1,5 +1,5 @@
-import { ArrowSquareOut, GithubLogo } from '@phosphor-icons/react';
-import { useI18n } from '../i18n';
+import { ArrowSquareOutIcon, GithubLogoIcon } from '@phosphor-icons/react';
+import { useI18n } from '@/i18n';
 
 export function HelpTabContent() {
     const { m } = useI18n();
@@ -215,9 +215,9 @@ export function HelpTabContent() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-[#a1a1aa] hover:text-[#f97316] transition-colors"
                 >
-                    <GithubLogo size={15} weight="duotone" className="shrink-0" />
+                    <GithubLogoIcon size={15} weight="duotone" className="shrink-0" />
                     <span>github.com/C14r/snap-show</span>
-                    <ArrowSquareOut size={13} weight="duotone" className="shrink-0 opacity-75" />
+                    <ArrowSquareOutIcon size={13} weight="duotone" className="shrink-0 opacity-75" />
                 </a>
             </div>
         </div>

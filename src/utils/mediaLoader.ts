@@ -9,16 +9,8 @@ import {
     ThemeGroup,
     ThemePresetOverride,
     VIDEO_EXTS,
-} from '../types/player';
-import {
-    Lang,
-    formatDurationEstimateForLang,
-    formatMediaCountForLang,
-    formatRemainingTimeForLang,
-    formatSecondsForLang,
-    getCollatorForLang,
-    getMessages,
-} from '../i18n';
+} from '@/types/player';
+import { Lang, getCollatorForLang, getMessages } from '@/i18n';
 
 export function getExtension(filename: string): string {
     const idx = filename.lastIndexOf('.');
@@ -28,10 +20,6 @@ export function getExtension(filename: string): string {
 export function stripExtension(filename: string): string {
     const idx = filename.lastIndexOf('.');
     return idx > 0 ? filename.slice(0, idx) : filename;
-}
-
-export function formatSeconds(val: number, lang: Lang = 'en'): string {
-    return formatSecondsForLang(val, lang);
 }
 
 export function cleanFolderTitle(name: string, stripPrefix: boolean): string {
@@ -50,14 +38,6 @@ export function cleanFilenameTitle(filename: string, stripPrefix: boolean): stri
     }
     result = result.replace(/[_]+/g, ' ').trim();
     return result || stripExtension(filename);
-}
-
-export function formatMediaCount(
-    photoCount: number,
-    videoCount: number,
-    lang: Lang = 'en'
-): string {
-    return formatMediaCountForLang(photoCount, videoCount, lang);
 }
 
 export interface ParsedEntryFile {
@@ -732,14 +712,6 @@ export function estimateTotalDurationSec(
 
     if (settings.outroEnabled) total += settings.outroDuration;
     return total;
-}
-
-export function formatRemainingTime(totalSeconds: number, lang: Lang = 'en'): string {
-    return formatRemainingTimeForLang(totalSeconds, lang);
-}
-
-export function formatDurationEstimate(totalSeconds: number, lang: Lang = 'en'): string {
-    return formatDurationEstimateForLang(totalSeconds, lang);
 }
 
 export function probeVideoDuration(url: string): Promise<number | null> {

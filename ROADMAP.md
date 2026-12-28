@@ -16,17 +16,17 @@ Planned and possible future improvements for **SnapShow**.
 - [x] **Lossless ZIP Packaging**: Export and import the entire show folder (including hidden media, music, and `snapshow.json`) 100% locally in the browser via `fflate`.
 - [x] **Clean 6-Tab Settings Dialog**: Single-word tabs (*Media*, *Slides*, *Design*, *Audio*, *Controls*, *Help*) plus live volume slider in the control bar.
 
-## Planned / Ideas for v1.1
+## Planned for v1.1
 
-- [ ] **Presenter View (Second Screen)**: Control window on your laptop showing current and next slide, clock, remaining time, chapter jumps, and blackout — synced locally via `BroadcastChannel` while the projector displays only the clean stage.
-- [ ] **Countdown on Welcome Slide**: Optional timer or target start time on the paused intro slide (e.g. *“Starting in 04:32”*) with automatic start.
+- [ ] **Presenter View (Second Screen)**: Control window on your laptop (`/?view=presenter`) showing current and next slide previews, clock, remaining time, chapter jumps, and blackout — synced locally via `BroadcastChannel` while the projector displays only the clean stage.
 - [ ] **Custom Photo Captions**: Optional short captions per photo stored in `snapshow.json` without renaming files.
-- [ ] **Live Zoom / Detail View**: Temporarily zoom into and pan around a photo during a presentation via keyboard or scroll wheel.
 - [ ] **Per-Chapter Music**: Optional chapter-specific audio tracks or playlists stored inside individual subfolders with smooth crossfading.
-- [ ] **Logo / Watermark & Outro QR Code**: Subtle local logo overlay and an optional locally generated QR code on the closing slide.
 - [ ] **Pre-Show Media Check**: Compact notice in the *Media* tab if any video codecs cannot play in the current browser or if files are unusually large.
 
 ## Later / Optional
 
+- [ ] **Countdown on Welcome Slide**: Optional timer or target start time on the paused intro slide (e.g. *“Starting in 04:32”*) with automatic start.
+- [ ] **Live Zoom / Detail View**: Temporarily zoom into and pan around a photo during a presentation via keyboard or scroll wheel.
+- [ ] **Logo / Watermark & Outro QR Code**: Subtle local logo overlay and an optional locally generated QR code on the closing slide.
 - [ ] **Customizable Keyboard Shortcuts**: Remappable bindings for specialized wireless presenters and remotes.
-- [ ] **YAML Configuration**: Optional support for `snapshow.yml` alongside `snapshow.json`.
+- [ ] **Dark & Light Mode**: Switchable theme for the settings dialog, overview, and menus (with system preference detection) while keeping the projector stage optimized for dark rooms.

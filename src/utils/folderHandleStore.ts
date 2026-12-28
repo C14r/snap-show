@@ -1,4 +1,4 @@
-import { FileSystemDirectoryHandleLike } from './mediaLoader';
+import { FileSystemDirectoryHandleLike } from '@/utils/mediaLoader';
 
 const DB_NAME = 'snapshow_handles_v1';
 const STORE_NAME = 'handles';

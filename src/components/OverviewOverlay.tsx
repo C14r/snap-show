@@ -1,21 +1,21 @@
 import { DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    ArrowClockwise,
-    ArrowCounterClockwise,
-    CaretLeft,
-    CaretRight,
-    FilmStrip,
-    Flag,
-    Image as ImageIcon,
-    Sparkle,
-    Stack,
-    Star,
-    X,
+    ArrowClockwiseIcon,
+    ArrowCounterClockwiseIcon,
+    CaretLeftIcon,
+    CaretRightIcon,
+    FilmStripIcon,
+    FlagIcon,
+    ImageIcon as ImageIcon,
+    SparkleIcon,
+    StackIcon,
+    StarIcon,
+    XIcon,
 } from '@phosphor-icons/react';
-import { MediaRotation, SequenceSlide, SlideShuffleMode } from '../types/player';
-import { cleanFilenameTitle } from '../utils/mediaLoader';
-import { getCachedThumbUrl, requestThumbUrl } from '../utils/thumbCache';
-import { useI18n } from '../i18n';
+import { MediaRotation, SequenceSlide, SlideShuffleMode } from '@/types/player';
+import { cleanFilenameTitle } from '@/utils/mediaLoader';
+import { getCachedThumbUrl, requestThumbUrl } from '@/utils/thumbCache';
+import { useI18n } from '@/i18n';
 
 const INITIAL_BATCH_SIZE = 60;
 const BATCH_INCREMENT = 60;
@@ -425,7 +425,7 @@ export function OverviewOverlay({
                         {openedFromSetup ? (
                             <span>{m.common.done}</span>
                         ) : (
-                            <X size={20} weight="duotone" />
+                            <XIcon size={20} weight="duotone" />
                         )}
                     </button>
                 </header>
@@ -486,7 +486,7 @@ export function OverviewOverlay({
                             onClick={() => onResetChapterOrder(activeChapter.rawName)}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[#fb923c] hover:bg-[#f97316]/12 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
-                            <ArrowCounterClockwise size={13} weight="duotone" />
+                            <ArrowCounterClockwiseIcon size={13} weight="duotone" />
                             <span>{m.overview.resetOrder}</span>
                         </button>
                     )}
@@ -578,7 +578,7 @@ export function OverviewOverlay({
                                         />
                                     ) : slide.type === 'video' ? (
                                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#19191f] px-3 text-center">
-                                            <FilmStrip
+                                            <FilmStripIcon
                                                 size={26}
                                                 weight="duotone"
                                                 className="text-[#f97316]"
@@ -600,19 +600,19 @@ export function OverviewOverlay({
                                     ) : (
                                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#16161b] px-3 text-center">
                                             {slide.type === 'intro' ? (
-                                                <Sparkle
+                                                <SparkleIcon
                                                     size={22}
                                                     weight="duotone"
                                                     className="text-[#f97316]"
                                                 />
                                             ) : slide.type === 'outro' ? (
-                                                <Flag
+                                                <FlagIcon
                                                     size={22}
                                                     weight="duotone"
                                                     className="text-[#f97316]"
                                                 />
                                             ) : (
-                                                <Stack
+                                                <StackIcon
                                                     size={22}
                                                     weight="duotone"
                                                     className="text-[#a1a1aa]"
@@ -674,7 +674,7 @@ export function OverviewOverlay({
                                                             : 'w-8 md:w-7 px-0 bg-black/72 hover:bg-[#f97316] text-white hover:text-[#09090b] opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100'
                                                     }`}
                                                 >
-                                                    <Star size={14} weight="duotone" />
+                                                    <StarIcon size={14} weight="duotone" />
                                                     {isFavorite && <span>2×</span>}
                                                 </button>
                                             )}
@@ -690,7 +690,7 @@ export function OverviewOverlay({
                                                 })}
                                                 className="w-8 h-8 md:w-7 md:h-7 rounded-lg bg-black/72 hover:bg-[#f97316] text-white hover:text-[#09090b] inline-flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
                                             >
-                                                <ArrowClockwise size={14} weight="duotone" />
+                                                <ArrowClockwiseIcon size={14} weight="duotone" />
                                             </button>
                                         </div>
                                     )}
@@ -715,7 +715,7 @@ export function OverviewOverlay({
                                                     aria-label={m.overview.moveEarlier}
                                                     className="w-7 h-7 md:w-6 md:h-6 rounded-md bg-black/75 hover:bg-[#f97316] text-white hover:text-[#09090b] disabled:opacity-30 disabled:hover:bg-black/75 disabled:hover:text-white inline-flex items-center justify-center cursor-pointer disabled:cursor-default"
                                                 >
-                                                    <CaretLeft size={13} weight="duotone" />
+                                                    <CaretLeftIcon size={13} weight="duotone" />
                                                 </button>
                                                 <button
                                                     type="button"
@@ -728,7 +728,7 @@ export function OverviewOverlay({
                                                     aria-label={m.overview.moveLater}
                                                     className="w-7 h-7 md:w-6 md:h-6 rounded-md bg-black/75 hover:bg-[#f97316] text-white hover:text-[#09090b] disabled:opacity-30 disabled:hover:bg-black/75 disabled:hover:text-white inline-flex items-center justify-center cursor-pointer disabled:cursor-default"
                                                 >
-                                                    <CaretRight size={13} weight="duotone" />
+                                                    <CaretRightIcon size={13} weight="duotone" />
                                                 </button>
                                             </div>
                                         )}

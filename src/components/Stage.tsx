@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { MediaRotation, PlayerSettings, SequenceSlide } from '../types/player';
-import { getActiveTitleColors, getTitleFontConfig, hexToRgba } from '../utils/designPresets';
-import { cleanFilenameTitle, formatMediaCount } from '../utils/mediaLoader';
-import { useI18n } from '../i18n';
+import { MediaRotation, PlayerSettings, SequenceSlide } from '@/types/player';
+import { getActiveTitleColors, getTitleFontConfig, hexToRgba } from '@/utils/designPresets';
+import { cleanFilenameTitle } from '@/utils/mediaLoader';
+import { formatMediaCountForLang, useI18n } from '@/i18n';
 
 interface StageProps {
     slide: SequenceSlide | null;
@@ -302,7 +302,7 @@ export function Stage({
                 isIntro || isOutro
                     ? item.subtitle || ''
                     : settings.titleCount
-                        ? formatMediaCount(item.photoCount ?? 0, item.videoCount ?? 0, lang)
+                        ? formatMediaCountForLang(item.photoCount ?? 0, item.videoCount ?? 0, lang)
                         : '';
 
             return (

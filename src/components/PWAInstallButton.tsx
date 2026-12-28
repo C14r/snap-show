@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { DownloadSimple, Export, PlusSquare, X } from '@phosphor-icons/react';
-import { usePWAInstall } from '../hooks/usePWAInstall';
-import { useI18n } from '../i18n';
+import { DownloadSimpleIcon, ExportIcon, PlusSquareIcon, XIcon } from '@phosphor-icons/react';
+import { usePWAInstall } from '@/hooks/usePWAInstall';
+import { useI18n } from '@/i18n';
 
 export function PWAInstallButton() {
     const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -20,7 +20,7 @@ export function PWAInstallButton() {
                 title={m.pwa.installTitle}
                 className="h-9 px-3.5 rounded-lg border border-[#3a3a44] bg-[#1e1e24] hover:bg-[#2a2a33] hover:border-[#f97316]/60 text-[#f4f4f5] text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
-                <DownloadSimple size={16} weight="duotone" className="text-[#f97316]" />
+                <DownloadSimpleIcon size={16} weight="duotone" className="text-[#f97316]" />
                 <span>{m.pwa.installButton}</span>
             </button>
         );
@@ -35,7 +35,7 @@ export function PWAInstallButton() {
                     title={m.pwa.iosTitle}
                     className="h-9 px-3.5 rounded-lg border border-[#3a3a44] bg-[#1e1e24] hover:bg-[#2a2a33] hover:border-[#f97316]/60 text-[#f4f4f5] text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
-                    <DownloadSimple size={16} weight="duotone" className="text-[#f97316]" />
+                    <DownloadSimpleIcon size={16} weight="duotone" className="text-[#f97316]" />
                     <span>{m.pwa.iosButton}</span>
                 </button>
 
@@ -60,13 +60,13 @@ export function PWAInstallButton() {
                                     aria-label={m.pwa.iosCloseAria}
                                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:bg-white/10 hover:text-white transition-colors shrink-0 cursor-pointer"
                                 >
-                                    <X size={18} weight="duotone" />
+                                    <XIcon size={18} weight="duotone" />
                                 </button>
                             </div>
 
                             <ol className="mt-4 space-y-3 text-sm text-[#d4d4dc]">
                                 <li className="flex items-start gap-2.5">
-                                    <Export
+                                    <ExportIcon
                                         size={18}
                                         weight="duotone"
                                         className="text-[#f97316] shrink-0 mt-0.5"
@@ -80,7 +80,7 @@ export function PWAInstallButton() {
                                     </span>
                                 </li>
                                 <li className="flex items-start gap-2.5">
-                                    <PlusSquare
+                                    <PlusSquareIcon
                                         size={18}
                                         weight="duotone"
                                         className="text-[#f97316] shrink-0 mt-0.5"

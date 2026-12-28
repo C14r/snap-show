@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
-import { ArrowCounterClockwise, Check, CheckCircle } from '@phosphor-icons/react';
+import { ArrowCounterClockwiseIcon, CheckIcon, CheckCircleIcon } from '@phosphor-icons/react';
 import {
     DEFAULT_TITLE_STYLE_COLORS,
     MediaDesignPreset,
     PlayerSettings,
     TitleDesignPreset,
     TitleFontStyle,
-} from '../types/player';
+} from '@/types/player';
 import {
     BUILTIN_MEDIA_PRESETS,
     BUILTIN_TITLE_PRESETS,
@@ -19,14 +19,14 @@ import {
     getActiveTitleColors,
     getTitleFontConfig,
     hexToRgba,
-} from '../utils/designPresets';
+} from '@/utils/designPresets';
 import {
     translateColorName,
     translateFontLabel,
     translatePresetName,
     translateTitleStyleLabel,
     useI18n,
-} from '../i18n';
+} from '@/i18n';
 
 interface DesignPresetsPanelProps {
     settings: PlayerSettings;
@@ -267,7 +267,7 @@ export function DesignPresetsPanel({
                                         {translatePresetName(preset.id, preset.name, lang)}
                                     </span>
                                     {isActive && (
-                                        <CheckCircle
+                                        <CheckCircleIcon
                                             size={13}
                                             weight="duotone"
                                             className="text-[#f97316] shrink-0"
@@ -333,7 +333,7 @@ export function DesignPresetsPanel({
                                 onClick={onResetActiveTitleColors}
                                 className="inline-flex items-center gap-1 text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >
-                                <ArrowCounterClockwise size={12} weight="duotone" />
+                                <ArrowCounterClockwiseIcon size={12} weight="duotone" />
                                 {m.common.reset}
                             </button>
                         )}
@@ -363,7 +363,7 @@ export function DesignPresetsPanel({
                                         }`}
                                     >
                                         {selected && (
-                                            <Check size={12} weight="bold" className="text-[#09090b]" />
+                                            <CheckIcon size={12} weight="bold" className="text-[#09090b]" />
                                         )}
                                     </button>
                                 );
@@ -395,7 +395,7 @@ export function DesignPresetsPanel({
                                         }`}
                                     >
                                         {selected && (
-                                            <Check size={12} weight="bold" className="text-[#09090b]" />
+                                            <CheckIcon size={12} weight="bold" className="text-[#09090b]" />
                                         )}
                                     </button>
                                 );
@@ -462,7 +462,7 @@ export function DesignPresetsPanel({
                                         {translatePresetName(preset.id, preset.name, lang)}
                                     </span>
                                     {isActive && (
-                                        <CheckCircle
+                                        <CheckCircleIcon
                                             size={13}
                                             weight="duotone"
                                             className="text-[#f97316] shrink-0"
