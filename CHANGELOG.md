@@ -23,12 +23,12 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
     - **Ausblenden** (`H` oder Button in der Steuerleiste) mit Wiederherstellen-Liste im Tab *Medien*.
 - **Folien-Zufallswiedergabe**: Deterministisches Mischen pro Kapitel oder über alle Medien hinweg (inkl. *Neu mischen*).
 - **EXIF-Aufnahmedatum & Sortierung**: Zero-Dependency-Auslesen von JPEG-Aufnahmedaten und Zeitstempeln aus den ersten 64 KB mit dezenter Einblendung unten links sowie optionaler **chronologischer Sortierung innerhalb der Kapitel** (mit Dateidatum als Fallback für Videos/PNGs).
-- **`snapshow.json` & Presets**:
-    - Benannte Presets lokal im Browser speichern sowie `.json`-Export/-Import.
-    - Automatisches Laden von `snapshow.json` aus dem Hauptordner (inkl. Einstellungen, Design-Farben, Schriftart, Sortierung, Kapitel-Titeln, Drehungen und ausgeblendeten Medien).
+- **`snapshow.json` & portables ZIP-Paket**:
+    - Automatisches Laden von `snapshow.json` aus dem Hauptordner (inkl. Einstellungen, Design-Farben, Schriftart, Sortierung, manueller Kapitel-Reihenfolgen, Favoriten, Kapitel-Titeln, Drehungen und ausgeblendeten Medien).
+    - **Verlustfreier ZIP-Export & -Import** direkt im Tab *Medien* (alle Fotos, Videos inkl. ausgeblendeter Medien, Musik und `snapshow.json`, ohne Neukompression via `fflate`).
     - Direktes Zurückspeichern und standardmäßig aktives **Auto-Save** via File System Access API (Chrome/Edge) sowie **„Letzten Ordner wieder öffnen“** via IndexedDB.
 - **PWA / Offline-Modus**: Installierbare Web-App mit Service Worker, Manifest, PNG-/SVG-Icons, In-App-Install-Button (inkl. iOS-Anleitung) und Offline-Indikator.
-- **Tab-Einstellungen & Anleitung**: Aufgeräumter 5-Tab-Dialog (**Medien**, **Folien & Design**, **Ton & Video**, **Steuerung & Presets**, **Anleitung**) mit Phosphor Duotone Icons, ausgeblendetem Scrollbalken in der Tab-Leiste und deutlichem Hinweis auf 100 % lokale Verarbeitung ohne Upload.
+- **Tab-Einstellungen & Anleitung**: Aufgeräumter 5-Tab-Dialog (**Medien**, **Folien & Design**, **Ton & Video**, **Steuerung**, **Anleitung**) mit Phosphor Duotone Icons, ausgeblendetem Scrollbalken in der Tab-Leiste und deutlichem Hinweis auf 100 % lokale Verarbeitung ohne Upload.
 
 ### Geändert
 - Doppelte Auswahlfelder (*Stil der Titelfolien* und *Bild- & Video-Rahmung*) zugunsten der Design-Presets entfernt.

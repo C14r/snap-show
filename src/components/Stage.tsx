@@ -14,6 +14,7 @@ interface StageProps {
     isStandby: boolean;
     isMuted: boolean;
     isBlackout: boolean;
+    showEnded: boolean;
     controlsVisible: boolean;
     cursorHidden: boolean;
     onProgressChange: (pct: number) => void;
@@ -23,6 +24,7 @@ interface StageProps {
     onToggleControls: () => void;
     onShowControls: () => void;
     onStartStandby: () => void;
+    onRestartShow: () => void;
     onToggleFullscreen: () => void;
     onVideoError: () => void;
 }
@@ -44,6 +46,7 @@ export function Stage({
     isStandby,
     isMuted,
     isBlackout,
+    showEnded,
     controlsVisible,
     cursorHidden,
     onProgressChange,
@@ -53,6 +56,7 @@ export function Stage({
     onToggleControls,
     onShowControls,
     onStartStandby,
+    onRestartShow,
     onToggleFullscreen,
     onVideoError,
 }: StageProps) {
@@ -822,6 +826,28 @@ export function Stage({
                     isBlackout ? 'opacity-100' : 'opacity-0'
                 }`}
             />
+
+            {/* Smooth fade-to-black curtain when a non-looping show finishes */}
+            <div
+                aria-hidden={!showEnded}
+                className={`fixed inset-0 bg-black z-24 flex flex-col items-center justify-center gap-5 px-6 text-center transition-opacity duration-[2400ms] ease-out ${
+                    showEnded ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                }`}
+            >
+                <p className="font-display text-2xl md:text-4xl font-semibold text-white/92 tracking-tight">
+                    Ende der Präsentation
+                </p>
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onRestartShow();
+                    }}
+                    className="h-11 px-6 rounded-xl bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] text-sm font-semibold active:scale-95 transition-all cursor-pointer"
+                >
+                    Neu starten
+                </button>
+            </div>
 
             {/* Subtle Einlass-Modus hint until show is started */}
             {isStandby && !isBlackout && (

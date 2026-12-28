@@ -9,6 +9,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { OverviewOverlay } from './components/OverviewOverlay';
 import { SetupDialog, SetupTab } from './components/SetupDialog';
 import { Stage } from './components/Stage';
+import { TestPatternOverlay } from './components/TestPatternOverlay';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import {
     AudioTrack,
@@ -17,10 +18,10 @@ import {
     MediaDesignPreset,
     MediaRotation,
     PlayerSettings,
-    PresentationPreset,
     SequenceSlide,
     ThemeGroup,
     TitleDesignPreset,
+    ZipProgress,
 } from './types/player';
 import {
     applyMediaPresetToSettings,
@@ -55,28 +56,28 @@ import {
 import {
     buildFolderConfigJson,
     exportFolderConfigToJson,
-    exportPresetToJson,
-    importPresetFromFile,
-    loadPresets,
     loadSettings,
     parseFolderConfigFile,
-    savePresets,
     saveSettings,
 } from './utils/storage';
+import { clearThumbCache } from './utils/thumbCache';
+import { buildShowZipBlob, readZipToLibrary } from './utils/zipShow';
 
 const AUTO_HIDE_DELAY_MS = 2800;
 
 export default function App() {
     const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
-    const [presets, setPresets] = useState<PresentationPreset[]>(() => loadPresets());
     const [rootFolderName, setRootFolderName] = useState<string>('');
     const [folderConfigStatus, setFolderConfigStatus] = useState<'loaded' | 'saved' | 'error' | null>(null);
     const [hasWritableFolder, setHasWritableFolder] = useState<boolean>(false);
     const [lastSavedFolder, setLastSavedFolder] = useState<StoredFolderHandle | null>(null);
+    const [zipProgress, setZipProgress] = useState<ZipProgress | null>(null);
     const supportsDirectoryPicker = useMemo(() => isDirectoryPickerSupported(), []);
     const [themes, setThemes] = useState<ThemeGroup[]>([]);
     const [hiddenMediaKeys, setHiddenMediaKeys] = useState<string[]>([]);
+    const [favoriteMediaKeys, setFavoriteMediaKeys] = useState<string[]>([]);
     const [mediaRotations, setMediaRotations] = useState<Record<string, MediaRotation>>({});
+    const [chapterMediaOrders, setChapterMediaOrders] = useState<Record<string, string[]>>({});
     const [shuffleSeed, setShuffleSeed] = useState<number>(1);
     const [audioFiles, setAudioFiles] = useState<AudioTrack[]>([]);
 
@@ -87,9 +88,13 @@ export default function App() {
     const [isStarted, setIsStarted] = useState<boolean>(false);
     const [isPlaying, setIsPlaying] = useState<boolean>(false);
     const [isStandby, setIsStandby] = useState<boolean>(false);
+    const [showEnded, setShowEnded] = useState<boolean>(false);
     const [isMuted, setIsMuted] = useState<boolean>(false);
     const [isBlackout, setIsBlackout] = useState<boolean>(false);
     const [overviewOpen, setOverviewOpen] = useState<boolean>(false);
+    const [overviewInitialChapterId, setOverviewInitialChapterId] = useState<string | null>(null);
+    const [openedOverviewFromSetup, setOpenedOverviewFromSetup] = useState<boolean>(false);
+    const [testPatternOpen, setTestPatternOpen] = useState<boolean>(false);
     const [setupOpen, setSetupOpen] = useState<boolean>(true);
     const [activeSetupTab, setActiveSetupTab] = useState<SetupTab>('media');
     const [controlsVisible, setControlsVisible] = useState<boolean>(false);
@@ -117,22 +122,29 @@ export default function App() {
     const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
     const wasPlayingBeforeBlackoutRef = useRef<boolean>(false);
     const wasPlayingBeforeOverviewRef = useRef<boolean>(false);
+    const returnToSetupAfterOverviewRef = useRef<boolean>(false);
+    const zipBusyRef = useRef<boolean>(false);
 
     const audio = useAudioEngine({ settings, isMuted });
 
     const hiddenKeySet = useMemo(() => new Set(hiddenMediaKeys), [hiddenMediaKeys]);
+    const favoriteKeySet = useMemo(() => new Set(favoriteMediaKeys), [favoriteMediaKeys]);
 
     // Mirror state for stable callbacks & keyboard handler
     const sequenceRef = useRef(sequence);
     const currentIndexRef = useRef(currentIndex);
     const isPlayingRef = useRef(isPlaying);
     const isStandbyRef = useRef(isStandby);
+    const showEndedRef = useRef(showEnded);
     const isStartedRef = useRef(isStarted);
     const setupOpenRef = useRef(setupOpen);
     const overviewOpenRef = useRef(overviewOpen);
     const isBlackoutRef = useRef(isBlackout);
     const settingsRef = useRef(settings);
+    const themesRef = useRef(themes);
     const hiddenMediaKeysRef = useRef(hiddenMediaKeys);
+    const favoriteMediaKeysRef = useRef(favoriteMediaKeys);
+    const chapterMediaOrdersRef = useRef(chapterMediaOrders);
     const shuffleSeedRef = useRef(shuffleSeed);
     const controlsVisibleRef = useRef(controlsVisible);
     const mobileMenuOpenRef = useRef(false);
@@ -141,12 +153,16 @@ export default function App() {
     currentIndexRef.current = currentIndex;
     isPlayingRef.current = isPlaying;
     isStandbyRef.current = isStandby;
+    showEndedRef.current = showEnded;
     isStartedRef.current = isStarted;
     setupOpenRef.current = setupOpen;
     overviewOpenRef.current = overviewOpen;
     isBlackoutRef.current = isBlackout;
     settingsRef.current = settings;
+    themesRef.current = themes;
     hiddenMediaKeysRef.current = hiddenMediaKeys;
+    favoriteMediaKeysRef.current = favoriteMediaKeys;
+    chapterMediaOrdersRef.current = chapterMediaOrders;
     shuffleSeedRef.current = shuffleSeed;
     controlsVisibleRef.current = controlsVisible;
 
@@ -167,8 +183,8 @@ export default function App() {
     }, [sequence, currentIndex]);
 
     const estimatedDurationSec = useMemo(
-        () => estimateTotalDurationSec(themes, settings, videoDurations, hiddenKeySet),
-        [themes, settings, videoDurations, hiddenKeySet]
+        () => estimateTotalDurationSec(themes, settings, videoDurations, hiddenKeySet, favoriteKeySet),
+        [themes, settings, videoDurations, hiddenKeySet, favoriteKeySet]
     );
 
     const overallProgress = useMemo(() => {
@@ -247,12 +263,16 @@ export default function App() {
             if (!handle) return;
             const overrides = themes.length > 0 ? extractThemeOverrides(themes) : undefined;
             const hiddenList = hiddenMediaKeys.length > 0 ? hiddenMediaKeys : undefined;
+            const favList = favoriteMediaKeys.length > 0 ? favoriteMediaKeys : undefined;
+            const orders = Object.keys(chapterMediaOrders).length > 0 ? chapterMediaOrders : undefined;
             const json = buildFolderConfigJson(
                 settings,
                 overrides,
                 rootFolderName || 'Ordner-Konfiguration',
                 hiddenList,
-                mediaRotations
+                mediaRotations,
+                favList,
+                orders
             );
             writeConfigToDirectorySilent(handle, FOLDER_CONFIG_FILENAME, json)
                 .then((ok) => {
@@ -266,7 +286,16 @@ export default function App() {
                 window.clearTimeout(autoSaveTimerRef.current);
             }
         };
-    }, [settings, themes, hiddenMediaKeys, mediaRotations, hasWritableFolder, rootFolderName]);
+    }, [
+        settings,
+        themes,
+        hiddenMediaKeys,
+        favoriteMediaKeys,
+        mediaRotations,
+        chapterMediaOrders,
+        hasWritableFolder,
+        rootFolderName,
+    ]);
 
     // Screen Wake Lock: keep laptop/PC awake during active presentation
     useEffect(() => {
@@ -356,6 +385,7 @@ export default function App() {
     }, []);
 
     const revokeAllBlobs = useCallback(() => {
+        clearThumbCache();
         blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
         blobUrlsRef.current = [];
     }, []);
@@ -512,8 +542,14 @@ export default function App() {
                     setIsPlaying(false);
                     setProgressPct(100);
                     clearSlideTimers();
-                    audio.setPlaybackState(false, false, settingsRef.current.videoAudioMode);
-                    showToast('Ende der Präsentation');
+                    if (settingsRef.current.fadeOutOnEnd) {
+                        setShowEnded(true);
+                        showEndedRef.current = true;
+                        audio.fadeOutToStop(2400);
+                    } else {
+                        audio.setPlaybackState(false, false, settingsRef.current.videoAudioMode);
+                        showToast('Ende der Präsentation');
+                    }
                     return;
                 }
                 const nextIdx = rawNextIdx % seq.length;
@@ -547,6 +583,10 @@ export default function App() {
             const slide = seq[wrapped];
             const playing = playingOverride ?? isPlayingRef.current;
 
+            if (showEndedRef.current) {
+                setShowEnded(false);
+                showEndedRef.current = false;
+            }
             clearSlideTimers();
             currentIndexRef.current = wrapped;
             setCurrentIndex(wrapped);
@@ -575,8 +615,14 @@ export default function App() {
             setIsPlaying(false);
             setProgressPct(100);
             clearSlideTimers();
-            audio.setPlaybackState(false, false, settingsRef.current.videoAudioMode);
-            showToast('Ende der Präsentation');
+            if (settingsRef.current.fadeOutOnEnd) {
+                setShowEnded(true);
+                showEndedRef.current = true;
+                audio.fadeOutToStop(2400);
+            } else {
+                audio.setPlaybackState(false, false, settingsRef.current.videoAudioMode);
+                showToast('Ende der Präsentation');
+            }
             return;
         }
         goToSlide(rawNextIdx);
@@ -642,6 +688,10 @@ export default function App() {
             if (nextPlaying && isStandbyRef.current) {
                 setIsStandby(false);
                 isStandbyRef.current = false;
+            }
+            if (nextPlaying && showEndedRef.current) {
+                setShowEnded(false);
+                showEndedRef.current = false;
             }
             isPlayingRef.current = nextPlaying;
             setIsPlaying(nextPlaying);
@@ -719,6 +769,9 @@ export default function App() {
     const openOverview = useCallback(() => {
         if (!isStartedRef.current || setupOpenRef.current) return;
         wasPlayingBeforeOverviewRef.current = isPlayingRef.current;
+        returnToSetupAfterOverviewRef.current = false;
+        setOpenedOverviewFromSetup(false);
+        setOverviewInitialChapterId(null);
         setOverviewOpen(true);
         overviewOpenRef.current = true;
         setCursorHidden(false);
@@ -730,11 +783,54 @@ export default function App() {
         }
     }, [setPlayingState]);
 
+    const handleOpenOverviewFromSetup = useCallback((chapterId?: string) => {
+        const previewSeq = buildSequence(
+            themesRef.current,
+            settingsRef.current,
+            new Set(hiddenMediaKeysRef.current),
+            shuffleSeedRef.current,
+            mediaTimestampsRef.current,
+            new Set(favoriteMediaKeysRef.current),
+            chapterMediaOrdersRef.current
+        );
+        if (!previewSeq.length) {
+            showToast('Keine aktiven Medien zum Sortieren vorhanden');
+            return;
+        }
+        const prevSlide =
+            isStartedRef.current && currentIndexRef.current >= 0
+                ? sequenceRef.current[currentIndexRef.current] ?? null
+                : null;
+        setSequence(previewSeq);
+        sequenceRef.current = previewSeq;
+        if (prevSlide) {
+            const preservedIdx = findPreservedSlideIndex(previewSeq, prevSlide);
+            currentIndexRef.current = preservedIdx;
+            setCurrentIndex(preservedIdx);
+        }
+        returnToSetupAfterOverviewRef.current = true;
+        setOpenedOverviewFromSetup(true);
+        setOverviewInitialChapterId(chapterId ?? null);
+        setSetupOpen(false);
+        setupOpenRef.current = false;
+        setOverviewOpen(true);
+        overviewOpenRef.current = true;
+        setCursorHidden(false);
+    }, [showToast]);
+
     const closeOverview = useCallback(
         (resume = true) => {
             if (!overviewOpenRef.current) return;
             setOverviewOpen(false);
             overviewOpenRef.current = false;
+            setOverviewInitialChapterId(null);
+            if (returnToSetupAfterOverviewRef.current) {
+                returnToSetupAfterOverviewRef.current = false;
+                setOpenedOverviewFromSetup(false);
+                setSetupOpen(true);
+                setupOpenRef.current = true;
+                return;
+            }
             if (resume && wasPlayingBeforeOverviewRef.current && !isBlackoutRef.current) {
                 setPlayingState(true, false);
             }
@@ -853,7 +949,7 @@ export default function App() {
     );
 
     const applyParsedLibrary = useCallback(
-        (parsed: ParsedMediaLibrary) => {
+        (parsed: ParsedMediaLibrary, sourceLabel: 'ordner' | 'zip' = 'ordner') => {
             clearSlideTimers();
             audio.pauseImmediate();
             revokeAllBlobs();
@@ -864,7 +960,9 @@ export default function App() {
             setFolderConfigStatus(null);
             setThemes(parsed.themes);
             setHiddenMediaKeys([]);
+            setFavoriteMediaKeys([]);
             setMediaRotations({});
+            setChapterMediaOrders({});
             setAudioFiles(parsed.audioFiles);
             setVideoDurations({});
             setMediaDates({});
@@ -878,8 +976,11 @@ export default function App() {
             setIsPlaying(false);
             setIsStandby(false);
             isStandbyRef.current = false;
+            setShowEnded(false);
+            showEndedRef.current = false;
             setIsBlackout(false);
             setOverviewOpen(false);
+            setTestPatternOpen(false);
             setControlsVisible(false);
 
             const runId = probeRunIdRef.current + 1;
@@ -922,8 +1023,14 @@ export default function App() {
                         if (config.hiddenMediaKeys) {
                             setHiddenMediaKeys(config.hiddenMediaKeys);
                         }
+                        if (config.favoriteMediaKeys) {
+                            setFavoriteMediaKeys(config.favoriteMediaKeys);
+                        }
                         if (config.mediaRotations) {
                             setMediaRotations(config.mediaRotations);
+                        }
+                        if (config.chapterMediaOrders) {
+                            setChapterMediaOrders(config.chapterMediaOrders);
                         }
 
                         setThemes((prev) => {
@@ -946,7 +1053,9 @@ export default function App() {
                         setFolderConfigStatus('loaded');
                         showToast(
                             totalMedia > 0
-                                ? `Ordner „${parsed.rootFolderName}“ + snapshow.json geladen`
+                                ? sourceLabel === 'zip'
+                                    ? `ZIP „${parsed.rootFolderName}“ + snapshow.json geladen`
+                                    : `Ordner „${parsed.rootFolderName}“ + snapshow.json geladen`
                                 : 'snapshow.json geladen (keine Medien gefunden)'
                         );
                     })
@@ -958,7 +1067,11 @@ export default function App() {
             } else if (totalMedia === 0) {
                 showToast('Keine unterstützten Bilder oder Videos gefunden');
             } else {
-                showToast(`Ordner „${parsed.rootFolderName}“ geladen`);
+                showToast(
+                    sourceLabel === 'zip'
+                        ? `ZIP „${parsed.rootFolderName}“ geladen (${parsed.themes.length} ${parsed.themes.length === 1 ? 'Kapitel' : 'Kapitel'})`
+                        : `Ordner „${parsed.rootFolderName}“ geladen`
+                );
             }
 
             // Asynchronously probe video durations for accurate runtime estimates
@@ -1015,9 +1128,37 @@ export default function App() {
             directoryHandleRef.current = null;
             setHasWritableFolder(false);
             const parsed = parseFileList(files, settingsRef.current.stripPrefix);
-            applyParsedLibrary(parsed);
+            applyParsedLibrary(parsed, 'ordner');
         },
         [applyParsedLibrary]
+    );
+
+    const handleZipFileSelected = useCallback(
+        async (file: File) => {
+            if (zipBusyRef.current) return;
+            zipBusyRef.current = true;
+            setZipProgress({ mode: 'import', done: 0, total: 1 });
+            try {
+                const parsed = await readZipToLibrary(
+                    file,
+                    settingsRef.current.stripPrefix,
+                    (progress) => setZipProgress(progress)
+                );
+                directoryHandleRef.current = null;
+                setHasWritableFolder(false);
+                applyParsedLibrary(parsed, 'zip');
+            } catch (err) {
+                if (err instanceof Error && err.message === 'INVALID_ZIP') {
+                    showToast('ZIP-Datei ist ungültig oder beschädigt');
+                } else {
+                    showToast('ZIP konnte nicht geladen werden – bei sehr großen Videos Ordner direkt wählen');
+                }
+            } finally {
+                zipBusyRef.current = false;
+                setZipProgress(null);
+            }
+        },
+        [applyParsedLibrary, showToast]
     );
 
     const handleOpenWritableFolder = useCallback(async () => {
@@ -1062,6 +1203,23 @@ export default function App() {
 
     const handleFolderDropped = useCallback(
         async (dataTransfer: DataTransfer) => {
+            // Route a single dropped .zip file straight to the local ZIP importer
+            const droppedFiles = Array.from(dataTransfer.files || []);
+            const firstEntry = dataTransfer.items?.[0] as
+                | (DataTransferItem & {
+                      webkitGetAsEntry?: () => { isDirectory: boolean; isFile: boolean } | null;
+                  })
+                | undefined;
+            const entryInfo = firstEntry?.webkitGetAsEntry?.();
+            if (
+                droppedFiles.length === 1 &&
+                (!entryInfo || entryInfo.isFile) &&
+                /\.zip$/i.test(droppedFiles[0].name)
+            ) {
+                await handleZipFileSelected(droppedFiles[0]);
+                return;
+            }
+
             // Capture File System Access handle synchronously before any await (Chrome/Edge)
             let handlePromise: Promise<FileSystemDirectoryHandleLike | null> | null = null;
             const firstItem =
@@ -1091,9 +1249,9 @@ export default function App() {
                     savedAt: new Date().toISOString(),
                 });
             }
-            applyParsedLibrary(parsed);
+            applyParsedLibrary(parsed, 'ordner');
         },
-        [applyParsedLibrary]
+        [applyParsedLibrary, handleZipFileSelected]
     );
 
     const handleToggleStripPrefix = useCallback((checked: boolean) => {
@@ -1151,7 +1309,9 @@ export default function App() {
             settingsRef.current,
             new Set(nextHiddenList),
             shuffleSeedRef.current,
-            mediaTimestampsRef.current
+            mediaTimestampsRef.current,
+            new Set(favoriteMediaKeysRef.current),
+            chapterMediaOrdersRef.current
         );
 
         if (!nextSeq.length) {
@@ -1181,6 +1341,93 @@ export default function App() {
         setHiddenMediaKeys([]);
         showToast('Alle ausgeblendeten Medien wiederhergestellt');
     }, [showToast]);
+
+    const rebuildSequencePreservingCurrent = useCallback(
+        (
+            nextFavorites: string[],
+            nextOrders: Record<string, string[]>
+        ) => {
+            const prevSlide =
+                currentIndexRef.current >= 0
+                    ? sequenceRef.current[currentIndexRef.current] ?? null
+                    : null;
+            const nextSeq = buildSequence(
+                themesRef.current,
+                settingsRef.current,
+                new Set(hiddenMediaKeysRef.current),
+                shuffleSeedRef.current,
+                mediaTimestampsRef.current,
+                new Set(nextFavorites),
+                nextOrders
+            );
+            if (!nextSeq.length) return;
+            setSequence(nextSeq);
+            sequenceRef.current = nextSeq;
+            if (isStartedRef.current && currentIndexRef.current >= 0) {
+                const preservedIdx = findPreservedSlideIndex(nextSeq, prevSlide);
+                currentIndexRef.current = preservedIdx;
+                setCurrentIndex(preservedIdx);
+                const preservedSlide = nextSeq[preservedIdx];
+                if (preservedSlide && preservedSlide.type !== 'video') {
+                    currentDurationMsRef.current = preservedSlide.durationMs;
+                    slideRemainingMsRef.current = Math.min(
+                        preservedSlide.durationMs,
+                        slideRemainingMsRef.current || preservedSlide.durationMs
+                    );
+                }
+            }
+        },
+        []
+    );
+
+    const handleToggleFavoriteKey = useCallback(
+        (slideKey: string) => {
+            const currentList = favoriteMediaKeysRef.current;
+            const isFav = currentList.includes(slideKey);
+            const nextList = isFav
+                ? currentList.filter((k) => k !== slideKey)
+                : [...currentList, slideKey];
+            favoriteMediaKeysRef.current = nextList;
+            setFavoriteMediaKeys(nextList);
+            if (isStartedRef.current || overviewOpenRef.current) {
+                rebuildSequencePreservingCurrent(nextList, chapterMediaOrdersRef.current);
+            }
+            showToast(isFav ? 'Favorit entfernt' : 'Favorit (2× Bilddauer)');
+        },
+        [rebuildSequencePreservingCurrent, showToast]
+    );
+
+    const handleToggleFavoriteCurrent = useCallback(() => {
+        const active = sequenceRef.current[currentIndexRef.current];
+        if (!active || active.type !== 'image') return;
+        handleToggleFavoriteKey(active.slideKey);
+        showControlsTemporarily();
+    }, [handleToggleFavoriteKey, showControlsTemporarily]);
+
+    const handleReorderChapterMedia = useCallback(
+        (chapterRawName: string, orderedMediaKeys: string[]) => {
+            const nextOrders = {
+                ...chapterMediaOrdersRef.current,
+                [chapterRawName]: orderedMediaKeys,
+            };
+            chapterMediaOrdersRef.current = nextOrders;
+            setChapterMediaOrders(nextOrders);
+            rebuildSequencePreservingCurrent(favoriteMediaKeysRef.current, nextOrders);
+        },
+        [rebuildSequencePreservingCurrent]
+    );
+
+    const handleResetChapterOrder = useCallback(
+        (chapterRawName: string) => {
+            const nextOrders = { ...chapterMediaOrdersRef.current };
+            delete nextOrders[chapterRawName];
+            chapterMediaOrdersRef.current = nextOrders;
+            setChapterMediaOrders(nextOrders);
+            rebuildSequencePreservingCurrent(favoriteMediaKeysRef.current, nextOrders);
+            showToast('Kapitel-Sortierung zurückgesetzt');
+        },
+        [rebuildSequencePreservingCurrent, showToast]
+    );
 
     const handleReshuffleSlides = useCallback(() => {
         const nextSeed = Date.now() & 0x7fffffff;
@@ -1231,7 +1478,9 @@ export default function App() {
                 settingsRef.current,
                 new Set(hiddenMediaKeysRef.current),
                 nextSeed,
-                mediaTimestampsRef.current
+                mediaTimestampsRef.current,
+                new Set(favoriteMediaKeysRef.current),
+                chapterMediaOrdersRef.current
             );
             if (!newSeq.length) return;
 
@@ -1289,6 +1538,8 @@ export default function App() {
             } else {
                 // Fresh start or explicit restart (optionally in standby Einlass-Modus)
                 const enterStandby = settingsRef.current.standbyMode;
+                setShowEnded(false);
+                showEndedRef.current = false;
                 audio.preparePlaylist(settingsRef.current.audioShuffle, true);
                 setIsStandby(enterStandby);
                 isStandbyRef.current = enterStandby;
@@ -1305,91 +1556,44 @@ export default function App() {
         [audio, clearSlideTimers, goToSlide, scheduleSlideAdvance, showControlsTemporarily, showToast, themes]
     );
 
-    // Preset handlers
-    const handleSavePreset = useCallback(
-        (name: string, includeThemes: boolean) => {
-            const newPreset: PresentationPreset = {
-                id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                name,
-                savedAt: new Date().toISOString(),
+    // Export complete folder losslessly as ZIP (including hidden media, audio, and snapshow.json)
+    const handleExportZip = useCallback(async () => {
+        if (zipBusyRef.current) return;
+        const totalMedia = themes.reduce((sum, t) => sum + t.items.length, 0);
+        if (totalMedia === 0) {
+            showToast('Keine Medien zum Exportieren geladen');
+            return;
+        }
+        zipBusyRef.current = true;
+        setZipProgress({ mode: 'export', done: 0, total: totalMedia + audioFiles.length + 1 });
+        try {
+            const result = await buildShowZipBlob({
+                rootFolderName,
+                themes,
+                audioFiles,
                 settings: { ...settingsRef.current },
-                themeOverrides: includeThemes ? extractThemeOverrides(themes) : undefined,
-                hiddenMediaKeys:
-                    includeThemes && hiddenMediaKeysRef.current.length > 0
-                        ? [...hiddenMediaKeysRef.current]
-                        : undefined,
-                mediaRotations:
-                    includeThemes && Object.keys(mediaRotations).length > 0
-                        ? { ...mediaRotations }
-                        : undefined,
-            };
-
-            setPresets((prev) => {
-                const next = [newPreset, ...prev.filter((p) => p.name.toLowerCase() !== name.toLowerCase())];
-                savePresets(next);
-                return next;
+                hiddenMediaKeys: [...hiddenMediaKeysRef.current],
+                favoriteMediaKeys: [...favoriteMediaKeysRef.current],
+                mediaRotations: { ...mediaRotations },
+                chapterMediaOrders: { ...chapterMediaOrdersRef.current },
+                onProgress: (progress) => setZipProgress(progress),
             });
-            showToast(`Preset „${name}“ gespeichert`);
-        },
-        [mediaRotations, showToast, themes]
-    );
-
-    const handleLoadPreset = useCallback(
-        (preset: PresentationPreset) => {
-            const nextSettings = { ...settingsRef.current, ...preset.settings };
-            settingsRef.current = nextSettings;
-            setSettings(nextSettings);
-            saveSettings(nextSettings);
-
-            if (preset.themeOverrides && themes.length > 0) {
-                setThemes((prev) => applyThemeOverrides(prev, preset.themeOverrides));
-            }
-            if (preset.hiddenMediaKeys) {
-                setHiddenMediaKeys(preset.hiddenMediaKeys);
-            }
-            if (preset.mediaRotations) {
-                setMediaRotations(preset.mediaRotations);
-            }
-
-            showToast(`Preset „${preset.name}“ geladen`);
-        },
-        [showToast, themes.length]
-    );
-
-    const handleDeletePreset = useCallback(
-        (id: string) => {
-            setPresets((prev) => {
-                const next = prev.filter((p) => p.id !== id);
-                savePresets(next);
-                return next;
-            });
-            showToast('Preset gelöscht');
-        },
-        [showToast]
-    );
-
-    const handleExportPreset = useCallback(
-        (name: string, includeThemes: boolean) => {
-            const preset: PresentationPreset = {
-                id: `preset_${Date.now()}`,
-                name,
-                savedAt: new Date().toISOString(),
-                settings: { ...settingsRef.current },
-                themeOverrides: includeThemes ? extractThemeOverrides(themes) : undefined,
-                hiddenMediaKeys:
-                    includeThemes && hiddenMediaKeysRef.current.length > 0
-                        ? [...hiddenMediaKeysRef.current]
-                        : undefined,
-                mediaRotations:
-                    includeThemes && Object.keys(mediaRotations).length > 0
-                        ? { ...mediaRotations }
-                        : undefined,
-            };
-            exportPresetToJson(preset);
-            showToast('Preset als JSON exportiert');
-        },
-        [mediaRotations, showToast, themes]
-    );
+            const url = URL.createObjectURL(result.blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = result.filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast(`ZIP exportiert · ${result.fileCount} Dateien`);
+        } catch {
+            showToast('ZIP-Export fehlgeschlagen – bei sehr großen Videos Ordner direkt nutzen');
+        } finally {
+            zipBusyRef.current = false;
+            setZipProgress(null);
+        }
+    }, [audioFiles, mediaRotations, rootFolderName, showToast, themes]);
 
     const handleExportFolderConfig = useCallback(
         async (includeThemes: boolean) => {
@@ -1398,9 +1602,17 @@ export default function App() {
                 includeThemes && hiddenMediaKeysRef.current.length > 0
                     ? hiddenMediaKeysRef.current
                     : undefined;
+            const favList =
+                includeThemes && favoriteMediaKeysRef.current.length > 0
+                    ? favoriteMediaKeysRef.current
+                    : undefined;
             const rotations =
                 includeThemes && Object.keys(mediaRotations).length > 0
                     ? mediaRotations
+                    : undefined;
+            const orders =
+                includeThemes && Object.keys(chapterMediaOrdersRef.current).length > 0
+                    ? chapterMediaOrdersRef.current
                     : undefined;
             const dirHandle = directoryHandleRef.current;
 
@@ -1411,7 +1623,9 @@ export default function App() {
                         overrides,
                         rootFolderName || 'Ordner-Konfiguration',
                         hiddenList,
-                        rotations
+                        rotations,
+                        favList,
+                        orders
                     );
                     await writeConfigToDirectory(dirHandle, FOLDER_CONFIG_FILENAME, json);
                     setFolderConfigStatus('saved');
@@ -1431,44 +1645,62 @@ export default function App() {
                 overrides,
                 rootFolderName || 'Ordner-Konfiguration',
                 hiddenList,
-                rotations
+                rotations,
+                favList,
+                orders
             );
             showToast('snapshow.json heruntergeladen');
         },
         [mediaRotations, rootFolderName, showToast, themes]
     );
 
-    const handleImportPresetFile = useCallback(
+    const handleImportFolderConfigFile = useCallback(
         async (file: File) => {
             try {
-                const imported = await importPresetFromFile(file);
-                setPresets((prev) => {
-                    const next = [
-                        imported,
-                        ...prev.filter((p) => p.name.toLowerCase() !== imported.name.toLowerCase()),
-                    ];
-                    savePresets(next);
-                    return next;
-                });
-
-                const nextSettings = { ...settingsRef.current, ...imported.settings };
+                const config = await parseFolderConfigFile(file);
+                skipNextAutoSaveRef.current = true;
+                const nextSettings = { ...settingsRef.current, ...config.settings };
                 settingsRef.current = nextSettings;
                 setSettings(nextSettings);
                 saveSettings(nextSettings);
 
-                if (imported.themeOverrides && themes.length > 0) {
-                    setThemes((prev) => applyThemeOverrides(prev, imported.themeOverrides));
+                if (config.hiddenMediaKeys) {
+                    setHiddenMediaKeys(config.hiddenMediaKeys);
+                    hiddenMediaKeysRef.current = config.hiddenMediaKeys;
                 }
-                if (imported.hiddenMediaKeys) {
-                    setHiddenMediaKeys(imported.hiddenMediaKeys);
+                if (config.favoriteMediaKeys) {
+                    setFavoriteMediaKeys(config.favoriteMediaKeys);
+                    favoriteMediaKeysRef.current = config.favoriteMediaKeys;
                 }
-                if (imported.mediaRotations) {
-                    setMediaRotations(imported.mediaRotations);
+                if (config.mediaRotations) {
+                    setMediaRotations(config.mediaRotations);
+                }
+                if (config.chapterMediaOrders) {
+                    setChapterMediaOrders(config.chapterMediaOrders);
+                    chapterMediaOrdersRef.current = config.chapterMediaOrders;
                 }
 
-                showToast(`Preset „${imported.name}“ importiert`);
+                if (themes.length > 0 && (config.themeOverrides || config.settings.stripPrefix !== undefined)) {
+                    setThemes((prev) => {
+                        let updated = prev;
+                        if (config.settings.stripPrefix !== undefined) {
+                            updated = updated.map((theme) => ({
+                                ...theme,
+                                customTitle: cleanFolderTitle(theme.rawName, nextSettings.stripPrefix),
+                            }));
+                        }
+                        if (config.themeOverrides) {
+                            updated = applyThemeOverrides(updated, config.themeOverrides);
+                        }
+                        return updated;
+                    });
+                }
+
+                setFolderConfigStatus('loaded');
+                showToast('snapshow.json übernommen');
             } catch {
-                showToast('Ungültige Preset-Datei');
+                setFolderConfigStatus('error');
+                showToast('snapshow.json konnte nicht gelesen werden');
             }
         },
         [showToast, themes.length]
@@ -1589,6 +1821,12 @@ export default function App() {
                     e.preventDefault();
                     toggleMute();
                     break;
+                case '*':
+                case 'l':
+                case 'L':
+                    e.preventDefault();
+                    handleToggleFavoriteCurrent();
+                    break;
             }
         };
 
@@ -1603,6 +1841,7 @@ export default function App() {
         handlePrevSlide,
         handleRotateCurrentSlide,
         handleSkipTrack,
+        handleToggleFavoriteCurrent,
         openOverview,
         openSetup,
         setPlayingState,
@@ -1626,6 +1865,7 @@ export default function App() {
                 isStandby={isStandby}
                 isMuted={isMuted}
                 isBlackout={isBlackout}
+                showEnded={showEnded}
                 controlsVisible={isStarted && controlsVisible && !setupOpen && !overviewOpen}
                 cursorHidden={cursorHidden && !setupOpen && !overviewOpen}
                 onProgressChange={setProgressPct}
@@ -1638,6 +1878,7 @@ export default function App() {
                     setPlayingState(true, true);
                     showControlsTemporarily();
                 }}
+                onRestartShow={() => handleStartOrApply('restart')}
                 onToggleFullscreen={toggleFullscreen}
                 onVideoError={() => showToast('Video konnte nicht abgespielt werden')}
             />
@@ -1664,6 +1905,10 @@ export default function App() {
                 hasMultipleTracks={audioFiles.length > 1}
                 isPlaying={isPlaying}
                 isMuted={isMuted}
+                volume={settings.volume}
+                isCurrentFavorite={
+                    Boolean(currentSlide && currentSlide.type === 'image' && favoriteKeySet.has(currentSlide.slideKey))
+                }
                 isBlackout={isBlackout}
                 isFullscreen={isFullscreen}
                 onPrevTheme={() => handleJumpToTheme(-1)}
@@ -1671,6 +1916,8 @@ export default function App() {
                 onTogglePlay={() => {
                     if (isBlackout) {
                         toggleBlackout();
+                    } else if (showEnded) {
+                        handleStartOrApply('restart');
                     } else {
                         setPlayingState(!isPlaying, true);
                         showControlsTemporarily();
@@ -1680,8 +1927,10 @@ export default function App() {
                 onNextTheme={() => handleJumpToTheme(1)}
                 onSkipTrack={handleSkipTrack}
                 onRotateCurrentSlide={() => handleRotateCurrentSlide(90)}
+                onToggleFavoriteCurrent={handleToggleFavoriteCurrent}
                 onHideCurrentSlide={handleHideCurrentSlide}
                 onToggleMute={toggleMute}
+                onVolumeChange={(volume) => updateSettings({ volume })}
                 onToggleBlackout={toggleBlackout}
                 onOpenOverview={openOverview}
                 onOpenSettings={openSetup}
@@ -1694,19 +1943,45 @@ export default function App() {
                 open={overviewOpen}
                 sequence={sequence}
                 currentIndex={currentIndex}
+                initialChapterId={overviewInitialChapterId}
+                openedFromSetup={openedOverviewFromSetup}
                 videoDurations={videoDurations}
                 mediaRotations={mediaRotations}
+                favoriteMediaKeys={favoriteKeySet}
+                chapterMediaOrders={chapterMediaOrders}
+                slideShuffle={settings.slideShuffle}
                 captionStripPrefix={settings.captionStripPrefix}
                 onSelectSlide={(idx) => {
-                    const resumePlaying = wasPlayingBeforeOverviewRef.current && !isBlackoutRef.current;
+                    const fromSetup = returnToSetupAfterOverviewRef.current;
+                    returnToSetupAfterOverviewRef.current = false;
+                    setOpenedOverviewFromSetup(false);
+                    setOverviewInitialChapterId(null);
                     setOverviewOpen(false);
                     overviewOpenRef.current = false;
+
+                    if (fromSetup && !isStartedRef.current) {
+                        audio.preparePlaylist(settingsRef.current.audioShuffle, true);
+                        setIsStarted(true);
+                        isStartedRef.current = true;
+                        isPlayingRef.current = true;
+                        setIsPlaying(true);
+                        goToSlide(idx, undefined, true);
+                        showControlsTemporarily();
+                        return;
+                    }
+
+                    const resumePlaying = fromSetup
+                        ? isPlayingRef.current
+                        : wasPlayingBeforeOverviewRef.current && !isBlackoutRef.current;
                     isPlayingRef.current = resumePlaying;
                     setIsPlaying(resumePlaying);
                     goToSlide(idx, undefined, resumePlaying);
                     showControlsTemporarily();
                 }}
                 onRotateMediaKey={(slideKey) => handleRotateMediaKey(slideKey, 90)}
+                onToggleFavoriteKey={handleToggleFavoriteKey}
+                onReorderChapterMedia={handleReorderChapterMedia}
+                onResetChapterOrder={handleResetChapterOrder}
                 onClose={() => closeOverview(true)}
             />
 
@@ -1724,11 +1999,12 @@ export default function App() {
                 hiddenMediaKeys={hiddenMediaKeys}
                 audioFiles={audioFiles}
                 settings={settings}
-                presets={presets}
+                zipProgress={zipProgress}
                 estimatedDurationSec={estimatedDurationSec}
                 onTabChange={setActiveSetupTab}
                 onClose={closeSetup}
                 onFolderFilesSelected={handleFolderFilesSelected}
+                onZipFileSelected={handleZipFileSelected}
                 onOpenWritableFolder={handleOpenWritableFolder}
                 onReopenLastFolder={handleReopenLastFolder}
                 onFolderDropped={handleFolderDropped}
@@ -1744,13 +2020,21 @@ export default function App() {
                 onUnhideMediaKey={handleUnhideMediaKey}
                 onUnhideAllMedia={handleUnhideAllMedia}
                 onReshuffleSlides={handleReshuffleSlides}
+                onOpenTestPattern={() => setTestPatternOpen(true)}
+                onOpenOverview={handleOpenOverviewFromSetup}
                 onStartOrApply={handleStartOrApply}
-                onSavePreset={handleSavePreset}
-                onLoadPreset={handleLoadPreset}
-                onDeletePreset={handleDeletePreset}
-                onExportPreset={handleExportPreset}
+                onExportZip={handleExportZip}
                 onExportFolderConfig={handleExportFolderConfig}
-                onImportPresetFile={handleImportPresetFile}
+                onImportFolderConfigFile={handleImportFolderConfigFile}
+            />
+
+            {/* Beamer calibration test pattern overlay */}
+            <TestPatternOverlay
+                open={testPatternOpen}
+                safeAreaPct={settings.safeAreaPct}
+                brightnessPct={settings.brightnessPct}
+                contrastPct={settings.contrastPct}
+                onClose={() => setTestPatternOpen(false)}
             />
 
             {/* Subtle offline indicator (shown only when offline) */}

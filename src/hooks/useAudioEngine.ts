@@ -117,6 +117,26 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
         pausedByVideoRef.current = false;
     }, [clearFade]);
 
+    const fadeOutToStop = useCallback(
+        (durationMs = 2400) => {
+            isPlayingRef.current = false;
+            isDuckedRef.current = false;
+            pausedByVideoRef.current = false;
+            const audio = audioRef.current;
+            if (!audio || audio.paused) {
+                clearFade();
+                return;
+            }
+            if (isMutedRef.current) {
+                clearFade();
+                audio.pause();
+                return;
+            }
+            fadeTo(0, durationMs, true);
+        },
+        [clearFade, fadeTo]
+    );
+
     const loadTrack = useCallback(
         (pos: number, autoPlay: boolean) => {
             const audio = audioRef.current;
@@ -347,6 +367,7 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
         setPlaybackState,
         syncVideoTransition,
         pauseImmediate,
+        fadeOutToStop,
         skipTrack,
         hasAudio: trackPosition.total > 0,
     };

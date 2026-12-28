@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     ArrowClockwise,
     CaretLeft,
@@ -17,6 +17,7 @@ import {
     SpeakerHigh,
     SpeakerSlash,
     SquaresFour,
+    Star,
     X,
 } from '@phosphor-icons/react';
 import { SequenceSlide } from '../types/player';
@@ -32,6 +33,8 @@ interface ControlBarProps {
     hasMultipleTracks: boolean;
     isPlaying: boolean;
     isMuted: boolean;
+    volume: number;
+    isCurrentFavorite: boolean;
     isBlackout: boolean;
     isFullscreen: boolean;
     onPrevTheme: () => void;
@@ -41,8 +44,10 @@ interface ControlBarProps {
     onNextTheme: () => void;
     onSkipTrack: () => void;
     onRotateCurrentSlide: () => void;
+    onToggleFavoriteCurrent: () => void;
     onHideCurrentSlide: () => void;
     onToggleMute: () => void;
+    onVolumeChange: (volume: number) => void;
     onToggleBlackout: () => void;
     onOpenOverview: () => void;
     onOpenSettings: () => void;
@@ -61,6 +66,8 @@ export function ControlBar({
     hasMultipleTracks,
     isPlaying,
     isMuted,
+    volume,
+    isCurrentFavorite,
     isBlackout,
     isFullscreen,
     onPrevTheme,
@@ -70,8 +77,10 @@ export function ControlBar({
     onNextTheme,
     onSkipTrack,
     onRotateCurrentSlide,
+    onToggleFavoriteCurrent,
     onHideCurrentSlide,
     onToggleMute,
+    onVolumeChange,
     onToggleBlackout,
     onOpenOverview,
     onOpenSettings,
@@ -79,26 +88,52 @@ export function ControlBar({
     onMenuOpenChange,
 }: ControlBarProps) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [volumePopupOpen, setVolumePopupOpen] = useState(false);
+    const volumeWrapRef = useRef<HTMLDivElement | null>(null);
+
+    const anyMenuOpen = mobileMenuOpen || volumePopupOpen;
 
     useEffect(() => {
-        if (!visible && mobileMenuOpen) {
+        if (!visible && anyMenuOpen) {
             setMobileMenuOpen(false);
-            onMenuOpenChange?.(false);
+            setVolumePopupOpen(false);
         }
-    }, [visible, mobileMenuOpen, onMenuOpenChange]);
+    }, [visible, anyMenuOpen]);
 
-    const setMenuOpen = (next: boolean) => {
-        setMobileMenuOpen(next);
-        onMenuOpenChange?.(next);
-    };
+    useEffect(() => {
+        onMenuOpenChange?.(anyMenuOpen);
+    }, [anyMenuOpen, onMenuOpenChange]);
+
+    // Close desktop volume popup on outside click or Escape
+    useEffect(() => {
+        if (!volumePopupOpen) return;
+        const onPointerDown = (e: MouseEvent) => {
+            if (volumeWrapRef.current && !volumeWrapRef.current.contains(e.target as Node)) {
+                setVolumePopupOpen(false);
+            }
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setVolumePopupOpen(false);
+            }
+        };
+        window.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            window.removeEventListener('mousedown', onPointerDown);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [volumePopupOpen]);
 
     const runAndCloseMenu = (action: () => void) => {
-        setMenuOpen(false);
+        setMobileMenuOpen(false);
+        setVolumePopupOpen(false);
         action();
     };
 
     const canHideCurrent =
         !isBlackout && (currentSlide?.type === 'image' || currentSlide?.type === 'video');
+    const canFavoriteCurrent = !isBlackout && currentSlide?.type === 'image';
 
     let positionLabel = 'Bereit';
     let mobilePositionLabel = 'Bereit';
@@ -127,20 +162,22 @@ export function ControlBar({
             ? `${currentSlide.mediaNumber}/${currentSlide.mediaTotal}`
             : '';
 
+    const displayVolume = isMuted ? 0 : volume;
+
     return (
         <>
             {/* Tap-outside backdrop while mobile action menu is open */}
             {visible && mobileMenuOpen && (
                 <div
                     aria-hidden="true"
-                    onClick={() => setMenuOpen(false)}
+                    onClick={() => setMobileMenuOpen(false)}
                     className="md:hidden fixed inset-0 z-25 bg-black/45 backdrop-blur-[2px]"
                 />
             )}
 
             <footer
                 aria-label="Wiedergabesteuerung"
-                className={`fixed left-1/2 -translate-x-1/2 bottom-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-6 w-[calc(100vw-1rem)] max-w-[460px] md:w-[min(95vw,1060px)] md:max-w-none z-30 transition-all duration-300 ${
+                className={`fixed left-1/2 -translate-x-1/2 bottom-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-6 w-[calc(100vw-1rem)] max-w-[460px] md:w-[min(95vw,1080px)] md:max-w-none z-30 transition-all duration-300 ${
                     visible
                         ? 'opacity-100 translate-y-0 pointer-events-auto'
                         : 'opacity-0 translate-y-4 pointer-events-none'
@@ -155,14 +192,14 @@ export function ControlBar({
                             : 'opacity-0 scale-98 translate-y-2 pointer-events-none max-h-0 mb-0 border-transparent'
                     }`}
                 >
-                    <div className="max-h-[62vh] overflow-y-auto p-3 flex flex-col gap-2.5">
+                    <div className="max-h-[65vh] overflow-y-auto p-3 flex flex-col gap-2.5">
                         <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/8">
                             <span className="text-xs font-semibold text-[#d4d4dc] tracking-wide pl-1">
                                 Weitere Aktionen
                             </span>
                             <button
                                 type="button"
-                                onClick={() => setMenuOpen(false)}
+                                onClick={() => setMobileMenuOpen(false)}
                                 aria-label="Menü schließen"
                                 className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-white active:bg-white/10 transition-colors cursor-pointer"
                             >
@@ -197,6 +234,46 @@ export function ControlBar({
                             </div>
                         )}
 
+                        {/* Mobile inline volume slider */}
+                        <div className="px-2.5 py-2 rounded-xl bg-white/5 border border-white/8 flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={onToggleMute}
+                                aria-label={isMuted ? 'Ton einschalten' : 'Stummschalten'}
+                                className={`w-9 h-9 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer ${
+                                    isMuted ? 'text-[#a1a1aa] bg-white/5' : 'text-[#f97316] bg-[#f97316]/12'
+                                }`}
+                            >
+                                {isMuted ? (
+                                    <SpeakerSlash size={18} weight="duotone" />
+                                ) : (
+                                    <SpeakerHigh size={18} weight="duotone" />
+                                )}
+                            </button>
+                            <div className="flex-1 min-w-0 flex flex-col gap-1">
+                                <div className="flex items-center justify-between text-[11px] text-[#a1a1aa] tabular-nums">
+                                    <span>Lautstärke</span>
+                                    <span className="font-semibold text-[#e4e4e7]">
+                                        {isMuted ? 'Stumm' : `${volume} %`}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    step={1}
+                                    aria-label="Musik-Lautstärke"
+                                    value={displayVolume}
+                                    onChange={(e) => {
+                                        const next = parseInt(e.target.value, 10);
+                                        if (isMuted && next > 0) onToggleMute();
+                                        onVolumeChange(next);
+                                    }}
+                                    className="w-full accent-[#f97316] cursor-pointer"
+                                />
+                            </div>
+                        </div>
+
                         <div className="grid grid-cols-2 gap-2">
                             <button
                                 type="button"
@@ -214,6 +291,25 @@ export function ControlBar({
                                 <SkipForward size={18} weight="duotone" className="shrink-0" />
                                 <span className="truncate">Kapitel weiter</span>
                             </button>
+
+                            {canFavoriteCurrent && (
+                                <button
+                                    type="button"
+                                    onClick={onToggleFavoriteCurrent}
+                                    className={`col-span-2 h-11 px-3 rounded-xl inline-flex items-center justify-center gap-2 text-xs font-medium border transition-colors cursor-pointer ${
+                                        isCurrentFavorite
+                                            ? 'text-[#fb923c] bg-[#f97316]/18 border-[#f97316]/40'
+                                            : 'text-[#e4e4e7] bg-white/5 active:bg-white/14 border-white/8'
+                                    }`}
+                                >
+                                    <Star size={17} weight="duotone" className="shrink-0" />
+                                    <span className="truncate">
+                                        {isCurrentFavorite
+                                            ? 'Favorit aktiv (2× Dauer)'
+                                            : 'Als Favorit markieren (2× Dauer)'}
+                                    </span>
+                                </button>
+                            )}
 
                             {canHideCurrent && (
                                 <>
@@ -387,7 +483,7 @@ export function ControlBar({
 
                             <button
                                 type="button"
-                                onClick={() => setMenuOpen(!mobileMenuOpen)}
+                                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                                 aria-label="Weitere Aktionen"
                                 aria-expanded={mobileMenuOpen}
                                 className={`h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
@@ -502,6 +598,29 @@ export function ControlBar({
 
                         {/* Utility controls */}
                         <div className="flex items-center gap-0.5 shrink-0">
+                            {canFavoriteCurrent && (
+                                <button
+                                    type="button"
+                                    onClick={onToggleFavoriteCurrent}
+                                    title={
+                                        isCurrentFavorite
+                                            ? 'Favorit entfernen (* / L)'
+                                            : 'Als Favorit markieren – 2× Dauer (* / L)'
+                                    }
+                                    aria-label={
+                                        isCurrentFavorite
+                                            ? 'Favorit entfernen'
+                                            : 'Als Favorit markieren'
+                                    }
+                                    className={`w-10 h-10 rounded-lg inline-flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all cursor-pointer ${
+                                        isCurrentFavorite
+                                            ? 'text-[#f97316] bg-[#f97316]/15'
+                                            : 'text-[#a1a1aa] hover:text-[#fb923c]'
+                                    }`}
+                                >
+                                    <Star size={18} weight="duotone" />
+                                </button>
+                            )}
                             {canHideCurrent && (
                                 <>
                                     <button
@@ -526,7 +645,7 @@ export function ControlBar({
                             )}
                             <button
                                 type="button"
-                                onClick={onOpenOverview}
+                                onClick={() => runAndCloseMenu(onOpenOverview)}
                                 title="Folienübersicht (G)"
                                 aria-label="Folienübersicht öffnen"
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
@@ -548,24 +667,85 @@ export function ControlBar({
                             >
                                 <EyeSlash size={19} weight="duotone" />
                             </button>
-                            <button
-                                type="button"
-                                onClick={onToggleMute}
-                                title="Ton an/aus (M)"
-                                aria-label={isMuted ? 'Ton einschalten' : 'Stummschalten'}
-                                className={`w-10 h-10 rounded-lg inline-flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all cursor-pointer ${
-                                    isMuted ? 'text-[#7c7c86]' : 'text-[#e4e4e7]'
-                                }`}
-                            >
-                                {isMuted ? (
-                                    <SpeakerSlash size={19} weight="duotone" />
-                                ) : (
-                                    <SpeakerHigh size={19} weight="duotone" />
+
+                            {/* Desktop volume button + floating popup slider */}
+                            <div ref={volumeWrapRef} className="relative">
+                                {volumePopupOpen && (
+                                    <div
+                                        role="dialog"
+                                        aria-label="Musik-Lautstärke"
+                                        className="absolute right-0 bottom-full mb-3 w-56 rounded-xl bg-[#141416]/95 border border-white/12 p-3.5 backdrop-blur-xl shadow-[0_18px_40px_rgba(0,0,0,0.78)] flex flex-col gap-2.5"
+                                    >
+                                        <div className="flex items-center justify-between text-xs tabular-nums">
+                                            <span className="font-medium text-[#d4d4dc]">
+                                                Lautstärke
+                                            </span>
+                                            <span className="font-semibold text-white">
+                                                {isMuted ? 'Stumm' : `${volume} %`}
+                                            </span>
+                                        </div>
+                                        <input
+                                            type="range"
+                                            min={0}
+                                            max={100}
+                                            step={1}
+                                            aria-label="Musik-Lautstärke"
+                                            value={displayVolume}
+                                            onChange={(e) => {
+                                                const next = parseInt(e.target.value, 10);
+                                                if (isMuted && next > 0) onToggleMute();
+                                                onVolumeChange(next);
+                                            }}
+                                            className="w-full accent-[#f97316] cursor-pointer"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={onToggleMute}
+                                            className={`w-full h-9 rounded-lg inline-flex items-center justify-center gap-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                                                isMuted
+                                                    ? 'bg-[#f97316]/15 border-[#f97316]/40 text-[#fb923c]'
+                                                    : 'bg-white/5 hover:bg-white/10 border-white/10 text-[#e4e4e7]'
+                                            }`}
+                                        >
+                                            {isMuted ? (
+                                                <>
+                                                    <SpeakerHigh size={15} weight="duotone" />
+                                                    <span>Ton einschalten (M)</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <SpeakerSlash size={15} weight="duotone" />
+                                                    <span>Stummschalten (M)</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
                                 )}
-                            </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setVolumePopupOpen((prev) => !prev)}
+                                    title="Lautstärke (M zum Stummschalten)"
+                                    aria-label="Lautstärkeregler öffnen"
+                                    aria-expanded={volumePopupOpen}
+                                    className={`w-10 h-10 rounded-lg inline-flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all cursor-pointer ${
+                                        volumePopupOpen
+                                            ? 'bg-white/15 text-white'
+                                            : isMuted
+                                              ? 'text-[#7c7c86]'
+                                              : 'text-[#e4e4e7]'
+                                    }`}
+                                >
+                                    {isMuted ? (
+                                        <SpeakerSlash size={19} weight="duotone" />
+                                    ) : (
+                                        <SpeakerHigh size={19} weight="duotone" />
+                                    )}
+                                </button>
+                            </div>
+
                             <button
                                 type="button"
-                                onClick={onOpenSettings}
+                                onClick={() => runAndCloseMenu(onOpenSettings)}
                                 title="Einstellungen (E)"
                                 aria-label="Einstellungen öffnen"
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"

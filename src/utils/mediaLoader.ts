@@ -5,7 +5,6 @@ import {
     FOLDER_CONFIG_FILENAME,
     IMAGE_EXTS,
     PlayerSettings,
-    PresentationPreset,
     SequenceSlide,
     ThemeGroup,
     ThemePresetOverride,
@@ -106,8 +105,12 @@ export function parseEntryFiles(
             subFolder = parts[0];
         }
 
-        // Ignore hidden system files like .DS_Store or Thumbs.db
-        if (file.name.startsWith('.') || file.name.toLowerCase() === 'thumbs.db') {
+        // Ignore hidden system files like .DS_Store, Thumbs.db, and macOS ZIP metadata
+        if (
+            file.name.startsWith('.') ||
+            file.name.toLowerCase() === 'thumbs.db' ||
+            parts.some((p) => p === '__MACOSX')
+        ) {
             continue;
         }
 
@@ -124,6 +127,8 @@ export function parseEntryFiles(
                 audioFiles.push({
                     name: stripExtension(file.name),
                     url,
+                    file,
+                    relativePath,
                 });
             }
             continue;
@@ -150,7 +155,8 @@ export function parseEntryFiles(
                 type: isVideo ? 'video' : 'image',
                 name: file.name,
                 url,
-                file: isImage ? file : undefined,
+                file,
+                relativePath,
             });
         }
     }
@@ -447,12 +453,49 @@ function seededShuffle<T>(arr: T[], seed: number): T[] {
     return out;
 }
 
+export function sortThemeItems(
+    items: ThemeGroup['items'],
+    mediaSort: PlayerSettings['mediaSort'],
+    manualOrder?: string[],
+    mediaTimestamps?: Record<string, number>
+): ThemeGroup['items'] {
+    const compareDefault = (a: ThemeGroup['items'][number], b: ThemeGroup['items'][number]) => {
+        if (mediaSort === 'date') {
+            const tsA = mediaTimestamps?.[a.key] ?? a.file?.lastModified ?? Number.MAX_SAFE_INTEGER;
+            const tsB = mediaTimestamps?.[b.key] ?? b.file?.lastModified ?? Number.MAX_SAFE_INTEGER;
+            if (tsA !== tsB) return tsA - tsB;
+        }
+        return collator.compare(a.name, b.name);
+    };
+
+    const sortedDefault = [...items].sort(compareDefault);
+    if (!manualOrder || manualOrder.length === 0) {
+        return sortedDefault;
+    }
+
+    const posMap = new Map<string, number>();
+    manualOrder.forEach((key, idx) => {
+        if (!posMap.has(key)) posMap.set(key, idx);
+    });
+
+    return sortedDefault.sort((a, b) => {
+        const pA = posMap.get(a.key);
+        const pB = posMap.get(b.key);
+        if (pA !== undefined && pB !== undefined) return pA - pB;
+        if (pA !== undefined) return -1;
+        if (pB !== undefined) return 1;
+        return compareDefault(a, b);
+    });
+}
+
 export function buildSequence(
     themes: ThemeGroup[],
     settings: PlayerSettings,
     hiddenKeys?: Set<string>,
     shuffleSeed = 1,
-    mediaTimestamps?: Record<string, number>
+    mediaTimestamps?: Record<string, number>,
+    favoriteKeys?: Set<string>,
+    chapterMediaOrders?: Record<string, string[]>
 ): SequenceSlide[] {
     const seq: SequenceSlide[] = [];
     const activeThemes = themes
@@ -485,10 +528,17 @@ export function buildSequence(
     if (settings.slideShuffle === 'all') {
         const combined = activeThemes.flatMap((theme, tIdx) => {
             const displayTitle = theme.customTitle.trim() || theme.rawName;
-            return theme.items.map((media) => ({ media, themeId: theme.id, themeIndex: tIdx, themeTitle: displayTitle }));
+            return theme.items.map((media) => ({
+                media,
+                themeId: theme.id,
+                themeRawName: theme.rawName,
+                themeIndex: tIdx,
+                themeTitle: displayTitle,
+            }));
         });
         const shuffled = seededShuffle(combined, shuffleSeed);
         shuffled.forEach((entry, idx) => {
+            const isFav = entry.media.type === 'image' && Boolean(favoriteKeys?.has(entry.media.key));
             seq.push({
                 slideKey: entry.media.key,
                 type: entry.media.type,
@@ -497,25 +547,19 @@ export function buildSequence(
                 durationSec: entry.media.durationSec,
                 exifDate: entry.media.exifDate,
                 themeId: entry.themeId,
+                themeRawName: entry.themeRawName,
                 themeIndex: entry.themeIndex,
                 themeTitle: entry.themeTitle,
                 mediaNumber: idx + 1,
                 mediaTotal: shuffled.length,
-                durationMs: settings.slideDuration * 1000,
+                durationMs: settings.slideDuration * 1000 * (isFav ? 2 : 1),
             });
         });
     } else {
         activeThemes.forEach((theme, tIdx) => {
             const displayTitle = theme.customTitle.trim() || theme.rawName;
-            const baseItems =
-                settings.mediaSort === 'date'
-                    ? [...theme.items].sort((a, b) => {
-                          const tsA = mediaTimestamps?.[a.key] ?? a.file?.lastModified ?? Number.MAX_SAFE_INTEGER;
-                          const tsB = mediaTimestamps?.[b.key] ?? b.file?.lastModified ?? Number.MAX_SAFE_INTEGER;
-                          if (tsA !== tsB) return tsA - tsB;
-                          return collator.compare(a.name, b.name);
-                      })
-                    : theme.items;
+            const manualOrder = chapterMediaOrders?.[theme.rawName];
+            const baseItems = sortThemeItems(theme.items, settings.mediaSort, manualOrder, mediaTimestamps);
             const orderedItems =
                 settings.slideShuffle === 'theme'
                     ? seededShuffle(baseItems, shuffleSeed + tIdx * 997)
@@ -533,6 +577,7 @@ export function buildSequence(
                     videoCount: vCount,
                     bgUrl: themeFirstImg ? themeFirstImg.url : '',
                     themeId: theme.id,
+                    themeRawName: theme.rawName,
                     themeIndex: tIdx,
                     themeTitle: displayTitle,
                     durationMs: settings.titleDuration * 1000,
@@ -540,6 +585,7 @@ export function buildSequence(
             }
 
             orderedItems.forEach((media, mIdx) => {
+                const isFav = media.type === 'image' && Boolean(favoriteKeys?.has(media.key));
                 seq.push({
                     slideKey: media.key,
                     type: media.type,
@@ -548,11 +594,12 @@ export function buildSequence(
                     durationSec: media.durationSec,
                     exifDate: media.exifDate,
                     themeId: theme.id,
+                    themeRawName: theme.rawName,
                     themeIndex: tIdx,
                     themeTitle: displayTitle,
                     mediaNumber: mIdx + 1,
                     mediaTotal: orderedItems.length,
-                    durationMs: settings.slideDuration * 1000,
+                    durationMs: settings.slideDuration * 1000 * (isFav ? 2 : 1),
                 });
             });
         });
@@ -586,7 +633,8 @@ export function estimateTotalDurationSec(
     themes: ThemeGroup[],
     settings: PlayerSettings,
     videoDurations: Record<string, number>,
-    hiddenKeys?: Set<string>
+    hiddenKeys?: Set<string>,
+    favoriteKeys?: Set<string>
 ): number {
     const activeThemes = themes
         .filter((t) => t.enabled)
@@ -606,7 +654,8 @@ export function estimateTotalDurationSec(
         }
         for (const item of theme.items) {
             if (item.type === 'image') {
-                total += settings.slideDuration;
+                const isFav = Boolean(favoriteKeys?.has(item.key));
+                total += settings.slideDuration * (isFav ? 2 : 1);
             } else {
                 const known = videoDurations[item.key] ?? item.durationSec;
                 const rawSec = known && Number.isFinite(known) && known > 0
@@ -730,15 +779,4 @@ export function findPreservedSlideIndex(
 
     // 3. Fallback to first slide
     return 0;
-}
-
-export function isValidPresetObject(value: unknown): value is PresentationPreset {
-    if (!value || typeof value !== 'object') return false;
-    const candidate = value as Partial<PresentationPreset>;
-    return (
-        typeof candidate.name === 'string' &&
-        candidate.name.trim().length > 0 &&
-        typeof candidate.settings === 'object' &&
-        candidate.settings !== null
-    );
 }

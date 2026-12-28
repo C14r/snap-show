@@ -30,10 +30,10 @@ SnapShow verwandelt lokale Ordnerstrukturen sofort in eine ruhige, kapitelbasier
     - Folien- und Kapitelübersicht (`G`) mit direkter 90°-Drehfunktion
     - Umschaltbares Funk-Presenter-Verhalten für `Bild↑` / `Bild↓`
     - Klick-Navigation links/rechts auf der Bühne & Doppelklick-Vollbild
-- **`snapshow.json` & Presets**:
-    - Benannte Presets lokal im Browser speichern oder als `.json`-Datei exportieren/importieren.
-    - Eine `snapshow.json` im Hauptordner wird automatisch erkannt und geladen (inkl. Einstellungen, Design-Farben, Schriftart, Sortierung, Kapitel-Titeln, Drehungen und ausgeblendeten Medien).
-    - In Chrome/Edge direktes Zurückspeichern und standardmäßig aktives **Auto-Save** über die File System Access API (in anderen Browsern als Ein-Klick-Download).
+- **`snapshow.json` & portables ZIP-Paket**:
+    - Eine `snapshow.json` im Hauptordner wird automatisch erkannt und geladen (inkl. Einstellungen, Design-Farben, Schriftart, Sortierung, manueller Kapitel-Reihenfolgen, Favoriten, Kapitel-Titeln, Drehungen und ausgeblendeten Medien).
+    - **Verlustfreier ZIP-Export & -Import** direkt im Tab *Medien*: Den gesamten Ordner (alle Fotos & Videos inklusive ausgeblendeter Dateien, Musik sowie `snapshow.json`) schnell und ohne Qualitätsverlust als `.zip` exportieren und per Drag-and-Drop oder Button wieder öffnen – 100 % lokal im Browser.
+    - In Chrome/Edge direktes Zurückspeichern und standardmäßig aktives **Auto-Save** für `snapshow.json` über die File System Access API (in anderen Browsern als Ein-Klick-Download).
 - **PWA / Offline-Unterstützung**: Installierbar auf Desktop, Android und iOS (inkl. In-App-Install-Button und Offline-Hinweis). Medien werden direkt von der Festplatte gestreamt – nicht komplett in den RAM geladen.
 
 ## Ordnerstruktur für Medien
@@ -104,6 +104,7 @@ Alle Fotos, Videos, EXIF-Daten und Audiodateien werden ausschließlich lokal auf
 - Vite 8 & `vite-plugin-pwa`
 - Tailwind CSS v4
 - Phosphor Icons (Duotone)
+- `fflate` (lokales ZIP-Paket im Store-Modus)
 
 ## Weitere Dokumente
 

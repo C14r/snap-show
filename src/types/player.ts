@@ -51,6 +51,7 @@ export interface PlayerSettings {
     outroSubtitle: string;
     outroDuration: number;
     showLoop: boolean;
+    fadeOutOnEnd: boolean;
     titleEnabled: boolean;
     titleStyle: TitleStyle;
     titleFont: TitleFontStyle;
@@ -94,6 +95,7 @@ export interface MediaItem {
     name: string;
     url: string;
     file?: File;
+    relativePath?: string;
     exifDate?: string;
     durationSec?: number;
 }
@@ -109,6 +111,14 @@ export interface ThemeGroup {
 export interface AudioTrack {
     name: string;
     url: string;
+    file?: File;
+    relativePath?: string;
+}
+
+export interface ZipProgress {
+    mode: 'import' | 'export';
+    done: number;
+    total: number;
 }
 
 export interface SequenceSlide {
@@ -123,6 +133,7 @@ export interface SequenceSlide {
     videoCount?: number;
     durationSec?: number;
     themeId: string;
+    themeRawName?: string;
     themeIndex: number;
     themeTitle: string;
     mediaNumber?: number;
@@ -138,18 +149,7 @@ export interface ThemePresetOverride {
     order: number;
 }
 
-export interface PresentationPreset {
-    id: string;
-    name: string;
-    savedAt: string;
-    settings: PlayerSettings;
-    themeOverrides?: ThemePresetOverride[];
-    hiddenMediaKeys?: string[];
-    mediaRotations?: Record<string, MediaRotation>;
-}
-
 export const STORAGE_KEY = 'beamer_foto_player_settings_v3';
-export const PRESETS_STORAGE_KEY = 'beamer_foto_player_presets_v1';
 
 export const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif']);
 export const VIDEO_EXTS = new Set(['mp4', 'webm', 'mov']);
@@ -174,6 +174,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     outroSubtitle: 'Schön, dass ihr dabei wart',
     outroDuration: 6,
     showLoop: true,
+    fadeOutOnEnd: true,
     titleEnabled: true,
     titleStyle: 'accent',
     titleFont: 'modern',

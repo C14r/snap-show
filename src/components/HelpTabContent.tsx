@@ -88,7 +88,7 @@ export function HelpTabContent() {
                 </div>
 
                 <p className="text-xs text-[#8e8e98] leading-relaxed">
-                    Dateien direkt im Hauptordner landen gesammelt im Kapitel „Allgemein“. Du kannst auch mehrere Themenordner gleichzeitig per Drag-and-Drop in das Fenster ziehen. In Chrome und Edge lässt sich <span className="font-mono text-[#c4c4cc]">snapshow.json</span> über „Mit Schreibzugriff“ direkt im Ordner aktualisieren (Auto-Save ist standardmäßig aktiv).
+                    Dateien direkt im Hauptordner landen gesammelt im Kapitel „Allgemein“. Du kannst auch mehrere Themenordner oder eine komplette <span className="font-mono text-[#c4c4cc]">.zip</span>-Show per Drag-and-Drop in den Tab „Medien“ ziehen. In Chrome und Edge lässt sich <span className="font-mono text-[#c4c4cc]">snapshow.json</span> über „Mit Schreibzugriff“ direkt im Ordner aktualisieren (Auto-Save ist standardmäßig aktiv).
                 </p>
             </section>
 
@@ -120,7 +120,7 @@ export function HelpTabContent() {
                         Tastenkürzel &amp; Funk-Presenter
                     </h3>
                     <p className="text-sm text-[#a1a1aa] mt-1">
-                        Ein Doppelklick auf die Bühne schaltet jederzeit ins Vollbild. Klicks auf den linken oder rechten Rand blättern zurück oder vor (abschaltbar unter „Steuerung &amp; Presets“).
+                        Ein Doppelklick auf die Bühne schaltet jederzeit ins Vollbild. Klicks auf den linken oder rechten Rand blättern zurück oder vor (abschaltbar unter „Steuerung“).
                     </p>
                 </div>
 
@@ -167,8 +167,8 @@ export function HelpTabContent() {
                         Starte mit <kbd className="bg-[#0f0f12] border border-[#3c3c46] rounded px-1.5 py-0.5 text-xs text-[#f4f4f5]">F</kbd> ins Vollbild und lasse „Bildschirm wach halten“ aktiv, damit sich dein Laptop nicht sperrt. Bei spontanen Wortmeldungen einfach <kbd className="bg-[#0f0f12] border border-[#3c3c46] rounded px-1.5 py-0.5 text-xs text-[#f4f4f5]">B</kbd> für Blackout drücken.
                     </div>
                     <div className="py-2.5 pb-0">
-                        <span className="font-semibold text-[#f4f4f5]">Datenschutz &amp; Presets: </span>
-                        Sämtliche Fotos, Videos, EXIF-Daten und Musikdateien werden ausschließlich lokal auf deinem Gerät verarbeitet und nirgendwo hochgeladen. Mit <span className="font-mono text-xs text-[#e4e4e7]">snapshow.json</span> speicherst du Einstellungen, Design-Farben, Schriftart, Sortierung, Kapitel-Titel, Drehungen und ausgeblendete Medien direkt im Präsentationsordner.
+                        <span className="font-semibold text-[#f4f4f5]">Datenschutz, snapshow.json &amp; ZIP: </span>
+                        Sämtliche Fotos, Videos, EXIF-Daten, Musikdateien und ZIP-Pakete werden ausschließlich lokal auf deinem Gerät verarbeitet und nirgendwo hochgeladen. Mit <span className="font-mono text-xs text-[#e4e4e7]">snapshow.json</span> speicherst du Einstellungen, Design-Farben, Schriftart, Sortierung, manuelle Reihenfolgen, Favoriten, Kapitel-Titel, Drehungen und ausgeblendete Medien direkt im Ordner – oder exportierst im Tab „Medien“ den gesamten Ordner verlustfrei als <span className="font-mono text-xs text-[#e4e4e7]">.zip</span>-Paket zum einfachen Weitergeben.
                     </div>
                 </div>
             </section>

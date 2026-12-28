@@ -2,14 +2,11 @@ import {
     DEFAULT_SETTINGS,
     FOLDER_CONFIG_FILENAME,
     MediaRotation,
-    PRESETS_STORAGE_KEY,
     PlayerSettings,
-    PresentationPreset,
     STORAGE_KEY,
     ThemePresetOverride,
 } from '../types/player';
 import { sanitizeMediaFrame, sanitizeTitleFont, sanitizeTitleStyleColors } from './designPresets';
-import { isValidPresetObject } from './mediaLoader';
 
 const AUTOSAVE_DEFAULT_MIGRATION_KEY = 'beamer_foto_player_autosave_default_v1';
 
@@ -21,6 +18,10 @@ function mergeSettingsWithDefaults(parsed: Record<string, unknown>): PlayerSetti
         titleStyleColors: sanitizeTitleStyleColors(parsed.titleStyleColors),
         mediaFrame: sanitizeMediaFrame(parsed.mediaFrame),
         mediaSort: parsed.mediaSort === 'date' ? 'date' : 'name',
+        fadeOutOnEnd:
+            typeof parsed.fadeOutOnEnd === 'boolean'
+                ? parsed.fadeOutOnEnd
+                : DEFAULT_SETTINGS.fadeOutOnEnd,
         showSlideCategory:
             typeof parsed.showSlideCategory === 'boolean'
                 ? parsed.showSlideCategory
@@ -68,65 +69,35 @@ export function saveSettings(settings: PlayerSettings): void {
     }
 }
 
-export function loadPresets(): PresentationPreset[] {
-    try {
-        const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
-        if (!raw) return [];
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [];
-        return parsed.filter(isValidPresetObject).map((p) => ({
-            ...p,
-            settings: mergeSettingsWithDefaults(p.settings as unknown as Record<string, unknown>),
-        }));
-    } catch {
-        return [];
-    }
-}
-
-export function savePresets(presets: PresentationPreset[]): void {
-    try {
-        localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(presets));
-    } catch {
-        // localStorage may be unavailable in restricted contexts
-    }
-}
-
-export function exportPresetToJson(preset: PresentationPreset): void {
-    const safeName = preset.name
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9äöüß_-]+/gi, '-')
-        .replace(/^-+|-+$/g, '') || 'beamer-preset';
-
-    const payload = {
-        app: 'SnapShow',
-        version: 1,
-        preset,
-    };
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${safeName}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export interface ParsedFolderConfig {
     name?: string;
     settings: Partial<PlayerSettings>;
     themeOverrides?: ThemePresetOverride[];
     hiddenMediaKeys?: string[];
+    favoriteMediaKeys?: string[];
     mediaRotations?: Record<string, MediaRotation>;
+    chapterMediaOrders?: Record<string, string[]>;
 }
 
-function sanitizeHiddenMediaKeys(raw: unknown): string[] | undefined {
+function sanitizeMediaKeyList(raw: unknown): string[] | undefined {
     if (!Array.isArray(raw)) return undefined;
     const valid = raw.filter((item): item is string => typeof item === 'string' && item.length > 0);
     return valid.length > 0 ? Array.from(new Set(valid)) : undefined;
+}
+
+function sanitizeChapterMediaOrders(raw: unknown): Record<string, string[]> | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const out: Record<string, string[]> = {};
+    let count = 0;
+    for (const [chapterKey, val] of Object.entries(raw as Record<string, unknown>)) {
+        if (!chapterKey || !Array.isArray(val)) continue;
+        const clean = val.filter((item): item is string => typeof item === 'string' && item.length > 0);
+        if (clean.length > 0) {
+            out[chapterKey] = Array.from(new Set(clean));
+            count += 1;
+        }
+    }
+    return count > 0 ? out : undefined;
 }
 
 function sanitizeMediaRotations(raw: unknown): Record<string, MediaRotation> | undefined {
@@ -212,9 +183,13 @@ export function buildFolderConfigJson(
     themeOverrides?: ThemePresetOverride[],
     name = 'Ordner-Konfiguration',
     hiddenMediaKeys?: string[],
-    mediaRotations?: Record<string, MediaRotation>
+    mediaRotations?: Record<string, MediaRotation>,
+    favoriteMediaKeys?: string[],
+    chapterMediaOrders?: Record<string, string[]>
 ): string {
     const cleanRotations = sanitizeMediaRotations(mediaRotations);
+    const cleanFavorites = sanitizeMediaKeyList(favoriteMediaKeys);
+    const cleanOrders = sanitizeChapterMediaOrders(chapterMediaOrders);
     const payload = {
         app: 'SnapShow',
         version: 1,
@@ -225,7 +200,9 @@ export function buildFolderConfigJson(
             settings,
             ...(themeOverrides && themeOverrides.length > 0 ? { themeOverrides } : {}),
             ...(hiddenMediaKeys && hiddenMediaKeys.length > 0 ? { hiddenMediaKeys } : {}),
+            ...(cleanFavorites ? { favoriteMediaKeys: cleanFavorites } : {}),
             ...(cleanRotations ? { mediaRotations: cleanRotations } : {}),
+            ...(cleanOrders ? { chapterMediaOrders: cleanOrders } : {}),
         },
     };
 
@@ -237,14 +214,18 @@ export function exportFolderConfigToJson(
     themeOverrides?: ThemePresetOverride[],
     name = 'Ordner-Konfiguration',
     hiddenMediaKeys?: string[],
-    mediaRotations?: Record<string, MediaRotation>
+    mediaRotations?: Record<string, MediaRotation>,
+    favoriteMediaKeys?: string[],
+    chapterMediaOrders?: Record<string, string[]>
 ): void {
     const json = buildFolderConfigJson(
         settings,
         themeOverrides,
         name,
         hiddenMediaKeys,
-        mediaRotations
+        mediaRotations,
+        favoriteMediaKeys,
+        chapterMediaOrders
     );
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -277,15 +258,19 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
 
     const settings = sanitizeSettingsPatch(rawSettings);
     const themeOverrides = sanitizeThemeOverrides(candidate.themeOverrides);
-    const hiddenMediaKeys = sanitizeHiddenMediaKeys(candidate.hiddenMediaKeys);
+    const hiddenMediaKeys = sanitizeMediaKeyList(candidate.hiddenMediaKeys);
+    const favoriteMediaKeys = sanitizeMediaKeyList(candidate.favoriteMediaKeys);
     const mediaRotations = sanitizeMediaRotations(candidate.mediaRotations);
+    const chapterMediaOrders = sanitizeChapterMediaOrders(candidate.chapterMediaOrders);
     const name = typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name.trim() : undefined;
 
     if (
         Object.keys(settings).length === 0 &&
         !themeOverrides &&
         !hiddenMediaKeys &&
-        !mediaRotations
+        !favoriteMediaKeys &&
+        !mediaRotations &&
+        !chapterMediaOrders
     ) {
         throw new Error('Keine gültigen Einstellungen in snapshow.json');
     }
@@ -295,30 +280,8 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
         settings,
         themeOverrides,
         hiddenMediaKeys,
+        favoriteMediaKeys,
         mediaRotations,
-    };
-}
-
-export async function importPresetFromFile(file: File): Promise<PresentationPreset> {
-    const text = await file.text();
-    const parsed = JSON.parse(text) as unknown;
-
-    const candidate =
-        parsed && typeof parsed === 'object' && 'preset' in parsed
-            ? (parsed as { preset: unknown }).preset
-            : parsed;
-
-    if (!isValidPresetObject(candidate)) {
-        throw new Error('Ungültige Preset-Datei');
-    }
-
-    return {
-        id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        name: candidate.name.trim(),
-        savedAt: candidate.savedAt || new Date().toISOString(),
-        settings: mergeSettingsWithDefaults(sanitizeSettingsPatch(candidate.settings) as Record<string, unknown>),
-        themeOverrides: sanitizeThemeOverrides(candidate.themeOverrides),
-        hiddenMediaKeys: sanitizeHiddenMediaKeys(candidate.hiddenMediaKeys),
-        mediaRotations: sanitizeMediaRotations(candidate.mediaRotations),
+        chapterMediaOrders,
     };
 }

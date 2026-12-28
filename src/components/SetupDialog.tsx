@@ -7,15 +7,19 @@ import {
     ClockCounterClockwise,
     CloudArrowUp,
     DotsSixVertical,
+    FileArchive,
     FileCode,
     FloppyDisk,
     FolderOpen,
+    FrameCorners,
     Images,
     MusicNotes,
     Play,
     Shuffle,
     SlidersHorizontal,
     Slideshow,
+    SquaresFour,
+    UploadSimple,
     X,
 } from '@phosphor-icons/react';
 import {
@@ -25,18 +29,17 @@ import {
     MediaSortMode,
     PlayerSettings,
     PortraitMode,
-    PresentationPreset,
     PresenterKeyMode,
     SlideShuffleMode,
     ThemeGroup,
     TitleDesignPreset,
     TransitionStyle,
     VideoAudioMode,
+    ZipProgress,
 } from '../types/player';
 import { formatDurationEstimate, formatMediaCount, formatSeconds } from '../utils/mediaLoader';
 import { DesignPresetsPanel } from './DesignPresetsPanel';
 import { HelpTabContent } from './HelpTabContent';
-import { PresetSection } from './PresetSection';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export type SetupTab = 'media' | 'design' | 'audio' | 'control' | 'help';
@@ -49,7 +52,7 @@ const TABS: {
     { id: 'media', label: 'Medien', Icon: Images },
     { id: 'design', label: 'Folien & Design', Icon: Slideshow },
     { id: 'audio', label: 'Ton & Video', Icon: MusicNotes },
-    { id: 'control', label: 'Steuerung & Presets', Icon: SlidersHorizontal },
+    { id: 'control', label: 'Steuerung', Icon: SlidersHorizontal },
     { id: 'help', label: 'Anleitung', Icon: BookOpen },
 ];
 
@@ -66,11 +69,12 @@ interface SetupDialogProps {
     hiddenMediaKeys: string[];
     audioFiles: AudioTrack[];
     settings: PlayerSettings;
-    presets: PresentationPreset[];
+    zipProgress: ZipProgress | null;
     estimatedDurationSec: number;
     onTabChange: (tab: SetupTab) => void;
     onClose: () => void;
     onFolderFilesSelected: (files: FileList) => void;
+    onZipFileSelected: (file: File) => void;
     onOpenWritableFolder: () => void;
     onReopenLastFolder: () => void;
     onFolderDropped: (dataTransfer: DataTransfer) => void;
@@ -86,13 +90,12 @@ interface SetupDialogProps {
     onUnhideMediaKey: (key: string) => void;
     onUnhideAllMedia: () => void;
     onReshuffleSlides: () => void;
+    onOpenTestPattern: () => void;
+    onOpenOverview: (chapterId?: string) => void;
     onStartOrApply: (mode: 'start' | 'apply' | 'restart') => void;
-    onSavePreset: (name: string, includeThemes: boolean) => void;
-    onLoadPreset: (preset: PresentationPreset) => void;
-    onDeletePreset: (id: string) => void;
-    onExportPreset: (name: string, includeThemes: boolean) => void;
+    onExportZip: () => void;
     onExportFolderConfig: (includeThemes: boolean) => void;
-    onImportPresetFile: (file: File) => void;
+    onImportFolderConfigFile: (file: File) => void;
 }
 
 export function SetupDialog({
@@ -108,11 +111,12 @@ export function SetupDialog({
     hiddenMediaKeys,
     audioFiles,
     settings,
-    presets,
+    zipProgress,
     estimatedDurationSec,
     onTabChange,
     onClose,
     onFolderFilesSelected,
+    onZipFileSelected,
     onOpenWritableFolder,
     onReopenLastFolder,
     onFolderDropped,
@@ -128,15 +132,16 @@ export function SetupDialog({
     onUnhideMediaKey,
     onUnhideAllMedia,
     onReshuffleSlides,
+    onOpenTestPattern,
+    onOpenOverview,
     onStartOrApply,
-    onSavePreset,
-    onLoadPreset,
-    onDeletePreset,
-    onExportPreset,
+    onExportZip,
     onExportFolderConfig,
-    onImportPresetFile,
+    onImportFolderConfigFile,
 }: SetupDialogProps) {
     const folderInputRef = useRef<HTMLInputElement | null>(null);
+    const zipInputRef = useRef<HTMLInputElement | null>(null);
+    const configInputRef = useRef<HTMLInputElement | null>(null);
     const tabRefs = useRef<Record<SetupTab, HTMLButtonElement | null>>({
         media: null,
         design: null,
@@ -337,14 +342,28 @@ export function SetupDialog({
                 >
                     {/* TAB 1: MEDIEN */}
                     {activeTab === 'media' && (
+                        <div className="flex flex-col gap-5">
                         <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                             <div className="flex items-center justify-between gap-3 flex-wrap">
                                 <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Ordner &amp; Themen</h3>
-                                <span className="text-xs text-[#a1a1aa] tabular-nums">
-                                    {totalMedia > 0
-                                        ? `${themes.length} ${themes.length === 1 ? 'Thema' : 'Themen'} · ${formatMediaCount(totalPhotos, totalVideos)}`
-                                        : 'Kein Ordner gewählt'}
-                                </span>
+                                <div className="flex items-center gap-3 flex-wrap">
+                                    <span className="text-xs text-[#a1a1aa] tabular-nums">
+                                        {totalMedia > 0
+                                            ? `${themes.length} ${themes.length === 1 ? 'Thema' : 'Themen'} · ${formatMediaCount(totalPhotos, totalVideos)}`
+                                            : 'Kein Ordner gewählt'}
+                                    </span>
+                                    {activeTotalMedia > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onOpenOverview()}
+                                            title="Folienübersicht öffnen, um Bilder zu sortieren oder als Favorit zu markieren"
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] hover:border-[#3c3c46] text-xs font-medium text-[#e4e4e7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                        >
+                                            <SquaresFour size={14} weight="duotone" className="text-[#f97316]" />
+                                            <span>Folienübersicht</span>
+                                        </button>
+                                    )}
+                                </div>
                             </div>
 
                             <div
@@ -364,13 +383,13 @@ export function SetupDialog({
                                     <div className="min-w-0">
                                         <div className="text-sm font-medium text-[#f4f4f5] truncate">
                                             {isDraggingFiles
-                                                ? 'Ordner jetzt loslassen …'
+                                                ? 'Ordner oder ZIP-Datei jetzt loslassen …'
                                                 : totalMedia > 0
                                                     ? `Geladen: „${rootFolderName}“`
-                                                    : 'Hauptordner hierher ziehen oder auswählen'}
+                                                    : 'Hauptordner oder ZIP-Show hierher ziehen'}
                                         </div>
                                         <div className="text-xs text-[#8e8e98] mt-0.5">
-                                            Unterordner werden automatisch als Kapitel erkannt. Musik im Hauptordner oder in musik/. Optional: <span className="font-mono text-[#c4c4cc]">snapshow.json</span>.
+                                            Unterordner werden als Kapitel erkannt. Musik im Hauptordner oder in musik/. Enthaltene <span className="font-mono text-[#c4c4cc]">snapshow.json</span> wird automatisch geladen.
                                         </div>
                                         {(folderConfigStatus || hasWritableFolder) && (
                                             <div className="mt-1.5 flex items-center gap-3 flex-wrap">
@@ -421,13 +440,25 @@ export function SetupDialog({
                                         e.target.value = '';
                                     }}
                                 />
+                                <input
+                                    ref={zipInputRef}
+                                    type="file"
+                                    accept=".zip,application/zip"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) onZipFileSelected(file);
+                                        e.target.value = '';
+                                    }}
+                                />
                                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
                                     {supportsDirectoryPicker && lastSavedFolderName && (
                                         <button
                                             type="button"
+                                            disabled={zipProgress !== null}
                                             onClick={onReopenLastFolder}
                                             title={`Zuletzt geöffneten Ordner „${lastSavedFolderName}“ wieder laden`}
-                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[200px]"
+                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[200px]"
                                         >
                                             <ClockCounterClockwise size={16} weight="duotone" className="text-[#f97316] shrink-0" />
                                             <span className="truncate">Zuletzt: {lastSavedFolderName}</span>
@@ -436,9 +467,10 @@ export function SetupDialog({
                                     {supportsDirectoryPicker && (
                                         <button
                                             type="button"
+                                            disabled={zipProgress !== null}
                                             onClick={onOpenWritableFolder}
                                             title="In Chrome/Edge mit Schreibzugriff öffnen, um snapshow.json direkt im Ordner zu speichern"
-                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#f97316]/45 text-[#f4f4f5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#f97316]/45 text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                         >
                                             <FloppyDisk size={16} weight="duotone" className="text-[#f97316]" />
                                             Mit Schreibzugriff
@@ -446,14 +478,44 @@ export function SetupDialog({
                                     )}
                                     <button
                                         type="button"
+                                        disabled={zipProgress !== null}
+                                        onClick={() => zipInputRef.current?.click()}
+                                        title="Eine komplette Show als .zip-Datei lokal öffnen"
+                                        className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        <FileArchive size={16} weight="duotone" className="text-[#f97316]" />
+                                        ZIP öffnen
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={zipProgress !== null}
                                         onClick={() => folderInputRef.current?.click()}
-                                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#3c3c46] text-[#f4f4f5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#3c3c46] text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <FolderOpen size={17} weight="duotone" />
                                         Ordner wählen
                                     </button>
                                 </div>
                             </div>
+
+                            {zipProgress && zipProgress.mode === 'import' && (
+                                <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg px-4 py-3 flex flex-col gap-2">
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="font-medium text-[#e4e4e7]">ZIP-Show wird lokal entpackt …</span>
+                                        <span className="text-[#a1a1aa] tabular-nums">
+                                            {zipProgress.done} / {zipProgress.total}
+                                        </span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-[#1b1b20] overflow-hidden">
+                                        <div
+                                            className="h-full bg-[#f97316] transition-[width] duration-150"
+                                            style={{
+                                                width: `${Math.min(100, Math.round((zipProgress.done / Math.max(1, zipProgress.total)) * 100))}%`,
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
                                 <span>Nummerierungs-Präfixe automatisch entfernen (z. B. „01_“, „02-“)</span>
@@ -516,6 +578,20 @@ export function SetupDialog({
                                                 <div className="flex items-center gap-0.5 shrink-0">
                                                     <button
                                                         type="button"
+                                                        disabled={!theme.enabled || pCount + vCount === 0}
+                                                        onClick={() => onOpenOverview(theme.id)}
+                                                        aria-label={`Bilder in ${theme.customTitle} sortieren`}
+                                                        title={
+                                                            theme.enabled
+                                                                ? 'Bilder dieses Kapitels in der Übersicht sortieren'
+                                                                : 'Kapitel ist deaktiviert'
+                                                        }
+                                                        className="w-7 h-7 rounded inline-flex items-center justify-center text-[#8e8e98] hover:text-[#fb923c] hover:bg-[#f97316]/12 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer mr-0.5"
+                                                    >
+                                                        <SquaresFour size={15} weight="duotone" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
                                                         disabled={idx === 0}
                                                         onClick={() => onMoveTheme(idx, idx - 1)}
                                                         aria-label={`Thema ${theme.customTitle} nach oben`}
@@ -541,7 +617,7 @@ export function SetupDialog({
                                 </div>
                             ) : (
                                 <p className="text-sm text-[#7c7c86] py-2">
-                                    Noch keine Medien geladen. Ziehe oben einen Hauptordner hinein oder klicke auf „Ordner wählen“. Alle Details zur Ordnerstruktur findest du im Tab „Anleitung“.
+                                    Noch keine Medien geladen. Ziehe oben einen Hauptordner oder eine ZIP-Show hinein. Alle Details zur Ordnerstruktur findest du im Tab „Anleitung“.
                                 </p>
                             )}
 
@@ -582,6 +658,88 @@ export function SetupDialog({
                                 </div>
                             )}
                         </section>
+
+                        <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
+                                        Speichern &amp; Teilen
+                                    </h3>
+                                    <p className="text-xs text-[#8e8e98] mt-0.5 leading-relaxed">
+                                        Ganze Show verlustfrei als ZIP-Paket weitergeben (inkl. Musik, ausgeblendeter Medien &amp; <span className="font-mono text-[#c4c4cc]">snapshow.json</span>) oder nur die <span className="font-mono text-[#c4c4cc]">snapshow.json</span> speichern &amp; laden.
+                                    </p>
+                                </div>
+                                <input
+                                    ref={configInputRef}
+                                    type="file"
+                                    accept="application/json,.json"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) onImportFolderConfigFile(file);
+                                        e.target.value = '';
+                                    }}
+                                />
+                                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                    <button
+                                        type="button"
+                                        disabled={totalMedia === 0 || zipProgress !== null}
+                                        onClick={onExportZip}
+                                        title="Alle geladenen Fotos, Videos (auch ausgeblendete), Musik und snapshow.json verlustfrei als .zip packen"
+                                        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#f97316]/50 text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        <FileArchive size={16} weight="duotone" className="text-[#f97316]" />
+                                        Als ZIP exportieren
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={zipProgress !== null}
+                                        onClick={() => onExportFolderConfig(themes.length > 0)}
+                                        title={
+                                            hasWritableFolder
+                                                ? 'snapshow.json direkt im Ordner speichern'
+                                                : 'snapshow.json herunterladen, um sie in deinen Ordner zu legen'
+                                        }
+                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        <FloppyDisk size={15} weight="duotone" className="text-[#f97316]" />
+                                        snapshow.json speichern
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={zipProgress !== null}
+                                        onClick={() => configInputRef.current?.click()}
+                                        title="Eine vorhandene snapshow.json laden und auf den aktuellen Ordner anwenden"
+                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        <UploadSimple size={15} weight="duotone" />
+                                        snapshow.json laden
+                                    </button>
+                                </div>
+                            </div>
+
+                            {zipProgress && zipProgress.mode === 'export' && (
+                                <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg px-4 py-3 flex flex-col gap-2">
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="font-medium text-[#e4e4e7]">
+                                            ZIP-Paket wird verlustfrei erstellt …
+                                        </span>
+                                        <span className="text-[#a1a1aa] tabular-nums">
+                                            {zipProgress.done} / {zipProgress.total}
+                                        </span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-[#1b1b20] overflow-hidden">
+                                        <div
+                                            className="h-full bg-[#f97316] transition-[width] duration-150"
+                                            style={{
+                                                width: `${Math.min(100, Math.round((zipProgress.done / Math.max(1, zipProgress.total)) * 100))}%`,
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </section>
+                        </div>
                     )}
 
                     {/* TAB 2: FOLIEN & DESIGN */}
@@ -729,6 +887,19 @@ export function SetupDialog({
                                             className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
                                         />
                                     </label>
+                                    {!settings.showLoop && (
+                                        <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
+                                            <span>Sanft ausblenden am Ende (Bild &amp; Musik)</span>
+                                            <input
+                                                type="checkbox"
+                                                checked={settings.fadeOutOnEnd}
+                                                onChange={(e) =>
+                                                    onUpdateSettings({ fadeOutOnEnd: e.target.checked })
+                                                }
+                                                className="w-[18px] h-[18px] accent-[#f97316] cursor-pointer shrink-0"
+                                            />
+                                        </label>
+                                    )}
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
                                         <span>Einlass-Modus (Startbild pausiert mit Musik)</span>
                                         <input
@@ -1052,6 +1223,14 @@ export function SetupDialog({
                                             className="w-full accent-[#f97316] cursor-pointer"
                                         />
                                     </div>
+                                    <button
+                                        type="button"
+                                        onClick={onOpenTestPattern}
+                                        className="mt-1 h-9 px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] hover:border-[#3c3c46] text-xs font-medium text-[#e4e4e7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                    >
+                                        <FrameCorners size={16} weight="duotone" className="text-[#f97316]" />
+                                        <span>Beamer-Testbild anzeigen</span>
+                                    </button>
                                 </section>
                             </div>
                         </div>
@@ -1197,10 +1376,10 @@ export function SetupDialog({
                         </div>
                     )}
 
-                    {/* TAB 4: STEUERUNG & PRESETS */}
+                    {/* TAB 4: STEUERUNG */}
                     {activeTab === 'control' && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-                            <section className="md:col-span-2 bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
+                        <div className="flex flex-col gap-5">
+                            <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                                 <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
                                     Beamer-Komfort &amp; Steuerung
                                 </h3>
@@ -1261,18 +1440,6 @@ export function SetupDialog({
                                     </div>
                                 </div>
                             </section>
-
-                            <PresetSection
-                                presets={presets}
-                                hasThemes={themes.length > 0}
-                                hasWritableFolder={hasWritableFolder}
-                                onSavePreset={onSavePreset}
-                                onLoadPreset={onLoadPreset}
-                                onDeletePreset={onDeletePreset}
-                                onExportPreset={onExportPreset}
-                                onExportFolderConfig={onExportFolderConfig}
-                                onImportPresetFile={onImportPresetFile}
-                            />
                         </div>
                     )}
 
