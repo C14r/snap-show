@@ -12,6 +12,7 @@ import {
     FloppyDisk,
     FolderOpen,
     FrameCorners,
+    GithubLogo,
     Images,
     MusicNotes,
     Play,
@@ -50,8 +51,8 @@ const TABS: {
     Icon: React.ComponentType<{ size?: number; weight?: 'duotone'; className?: string }>;
 }[] = [
     { id: 'media', label: 'Medien', Icon: Images },
-    { id: 'design', label: 'Folien & Design', Icon: Slideshow },
-    { id: 'audio', label: 'Ton & Video', Icon: MusicNotes },
+    { id: 'design', label: 'Design', Icon: Slideshow },
+    { id: 'audio', label: 'Ton', Icon: MusicNotes },
     { id: 'control', label: 'Steuerung', Icon: SlidersHorizontal },
     { id: 'help', label: 'Anleitung', Icon: BookOpen },
 ];
@@ -261,12 +262,24 @@ export function SetupDialog({
                 {/* Header */}
                 <header className="px-6 pt-5 pb-3.5 flex items-center justify-between gap-4 shrink-0">
                     <div className="min-w-0">
-                        <h1
-                            id="setup-heading"
-                            className="font-display text-2xl font-bold tracking-tight text-white"
-                        >
-                            SnapShow
-                        </h1>
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <h1
+                                id="setup-heading"
+                                className="font-display text-2xl font-bold tracking-tight text-white"
+                            >
+                                SnapShow
+                            </h1>
+                            <a
+                                href="https://github.com/C14r/snap-show"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Quellcode auf GitHub öffnen"
+                                className="inline-flex items-center gap-1 text-xs text-[#7c7c86] hover:text-[#f97316] transition-colors whitespace-nowrap"
+                            >
+                                <GithubLogo size={13} weight="duotone" className="shrink-0" />
+                                <span>© 2026 C14r</span>
+                            </a>
+                        </div>
                         <p className="text-sm text-[#a1a1aa] mt-0.5">
                             <span className="text-[#d4d4dc] font-medium">100 % lokal auf deinem Gerät</span> – es wird nichts hochgeladen. Fotos, Videos und Musik direkt als Präsentation abspielen.
                         </p>
@@ -370,7 +383,7 @@ export function SetupDialog({
                                 onDragOver={handleDropZoneDragOver}
                                 onDragLeave={handleDropZoneDragLeave}
                                 onDrop={handleDropZoneDrop}
-                                className={`rounded-xl p-5 border border-dashed transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                                className={`rounded-xl p-5 border border-dashed transition-colors flex flex-col gap-4 ${
                                     isDraggingFiles
                                         ? 'border-[#f97316] bg-[#f97316]/10'
                                         : 'border-[#3c3c46] bg-[#0f0f12]'
@@ -380,7 +393,7 @@ export function SetupDialog({
                                     <div className="w-11 h-11 rounded-lg bg-[#1b1b20] border border-[#2a2a30] flex items-center justify-center text-[#f97316] shrink-0">
                                         <CloudArrowUp size={22} weight="duotone" />
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 flex-1">
                                         <div className="text-sm font-medium text-[#f4f4f5] truncate">
                                             {isDraggingFiles
                                                 ? 'Ordner oder ZIP-Datei jetzt loslassen …'
@@ -388,7 +401,7 @@ export function SetupDialog({
                                                     ? `Geladen: „${rootFolderName}“`
                                                     : 'Hauptordner oder ZIP-Show hierher ziehen'}
                                         </div>
-                                        <div className="text-xs text-[#8e8e98] mt-0.5">
+                                        <div className="text-xs text-[#8e8e98] mt-0.5 leading-relaxed">
                                             Unterordner werden als Kapitel erkannt. Musik im Hauptordner oder in musik/. Enthaltene <span className="font-mono text-[#c4c4cc]">snapshow.json</span> wird automatisch geladen.
                                         </div>
                                         {(folderConfigStatus || hasWritableFolder) && (
@@ -451,50 +464,50 @@ export function SetupDialog({
                                         e.target.value = '';
                                     }}
                                 />
-                                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                    {supportsDirectoryPicker && lastSavedFolderName && (
-                                        <button
-                                            type="button"
-                                            disabled={zipProgress !== null}
-                                            onClick={onReopenLastFolder}
-                                            title={`Zuletzt geöffneten Ordner „${lastSavedFolderName}“ wieder laden`}
-                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[200px]"
-                                        >
-                                            <ClockCounterClockwise size={16} weight="duotone" className="text-[#f97316] shrink-0" />
-                                            <span className="truncate">Zuletzt: {lastSavedFolderName}</span>
-                                        </button>
-                                    )}
+                                <div className="flex items-center gap-2 flex-wrap pt-3.5 border-t border-[#222228]">
+                                    <button
+                                        type="button"
+                                        disabled={zipProgress !== null}
+                                        onClick={() => folderInputRef.current?.click()}
+                                        className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#3c3c46] text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        <FolderOpen size={17} weight="duotone" />
+                                        Ordner wählen
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={zipProgress !== null}
+                                        onClick={() => zipInputRef.current?.click()}
+                                        title="Eine komplette Show als .zip-Datei lokal öffnen"
+                                        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        <FileArchive size={16} weight="duotone" className="text-[#f97316]" />
+                                        ZIP öffnen
+                                    </button>
                                     {supportsDirectoryPicker && (
                                         <button
                                             type="button"
                                             disabled={zipProgress !== null}
                                             onClick={onOpenWritableFolder}
                                             title="In Chrome/Edge mit Schreibzugriff öffnen, um snapshow.json direkt im Ordner zu speichern"
-                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#f97316]/45 text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#f97316]/45 text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                         >
                                             <FloppyDisk size={16} weight="duotone" className="text-[#f97316]" />
                                             Mit Schreibzugriff
                                         </button>
                                     )}
-                                    <button
-                                        type="button"
-                                        disabled={zipProgress !== null}
-                                        onClick={() => zipInputRef.current?.click()}
-                                        title="Eine komplette Show als .zip-Datei lokal öffnen"
-                                        className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                                    >
-                                        <FileArchive size={16} weight="duotone" className="text-[#f97316]" />
-                                        ZIP öffnen
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={zipProgress !== null}
-                                        onClick={() => folderInputRef.current?.click()}
-                                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#3c3c46] text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                                    >
-                                        <FolderOpen size={17} weight="duotone" />
-                                        Ordner wählen
-                                    </button>
+                                    {supportsDirectoryPicker && lastSavedFolderName && (
+                                        <button
+                                            type="button"
+                                            disabled={zipProgress !== null}
+                                            onClick={onReopenLastFolder}
+                                            title={`Zuletzt geöffneten Ordner „${lastSavedFolderName}“ wieder laden`}
+                                            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[260px] sm:ml-auto"
+                                        >
+                                            <ClockCounterClockwise size={16} weight="duotone" className="text-[#f97316] shrink-0" />
+                                            <span className="truncate">Zuletzt: {lastSavedFolderName}</span>
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 

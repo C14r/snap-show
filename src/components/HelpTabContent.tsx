@@ -1,3 +1,5 @@
+import { ArrowSquareOut, GithubLogo } from '@phosphor-icons/react';
+
 export function HelpTabContent() {
     const shortcuts = [
         { key: 'Leertaste', action: 'Wiedergabe starten oder pausieren (beendet auch Blackout & Einlass-Modus)' },
@@ -172,6 +174,21 @@ export function HelpTabContent() {
                     </div>
                 </div>
             </section>
+
+            {/* Copyright & GitHub */}
+            <div className="flex items-center justify-between gap-3 flex-wrap px-1 pt-1 text-xs text-[#8e8e98]">
+                <span>© 2026 C14r · SnapShow</span>
+                <a
+                    href="https://github.com/C14r/snap-show"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[#a1a1aa] hover:text-[#f97316] transition-colors"
+                >
+                    <GithubLogo size={15} weight="duotone" className="shrink-0" />
+                    <span>github.com/C14r/snap-show</span>
+                    <ArrowSquareOut size={13} weight="duotone" className="shrink-0 opacity-75" />
+                </a>
+            </div>
         </div>
     );
 }
