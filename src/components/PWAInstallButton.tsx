@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { DownloadSimple, Export, PlusSquare, X } from '@phosphor-icons/react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useI18n } from '../i18n';
 
 export function PWAInstallButton() {
     const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+    const { m } = useI18n();
     const [showIOSGuide, setShowIOSGuide] = useState(false);
 
     if (isInstalled) {
@@ -15,11 +17,11 @@ export function PWAInstallButton() {
             <button
                 type="button"
                 onClick={install}
-                title="SnapShow lokal als App installieren"
+                title={m.pwa.installTitle}
                 className="h-9 px-3.5 rounded-lg border border-[#3a3a44] bg-[#1e1e24] hover:bg-[#2a2a33] hover:border-[#f97316]/60 text-[#f4f4f5] text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
                 <DownloadSimple size={16} weight="duotone" className="text-[#f97316]" />
-                <span>App installieren</span>
+                <span>{m.pwa.installButton}</span>
             </button>
         );
     }
@@ -30,11 +32,11 @@ export function PWAInstallButton() {
                 <button
                     type="button"
                     onClick={() => setShowIOSGuide(true)}
-                    title="Anleitung zur Installation auf iPhone oder iPad"
+                    title={m.pwa.iosTitle}
                     className="h-9 px-3.5 rounded-lg border border-[#3a3a44] bg-[#1e1e24] hover:bg-[#2a2a33] hover:border-[#f97316]/60 text-[#f4f4f5] text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                     <DownloadSimple size={16} weight="duotone" className="text-[#f97316]" />
-                    <span>Auf iOS installieren</span>
+                    <span>{m.pwa.iosButton}</span>
                 </button>
 
                 {showIOSGuide && (
@@ -50,12 +52,12 @@ export function PWAInstallButton() {
                                     id="ios-install-title"
                                     className="font-display text-lg font-semibold text-white"
                                 >
-                                    SnapShow auf iPhone / iPad installieren
+                                    {m.pwa.iosDialogTitle}
                                 </h2>
                                 <button
                                     type="button"
                                     onClick={() => setShowIOSGuide(false)}
-                                    aria-label="Hinweis schließen"
+                                    aria-label={m.pwa.iosCloseAria}
                                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:bg-white/10 hover:text-white transition-colors shrink-0 cursor-pointer"
                                 >
                                     <X size={18} weight="duotone" />
@@ -70,8 +72,11 @@ export function PWAInstallButton() {
                                         className="text-[#f97316] shrink-0 mt-0.5"
                                     />
                                     <span>
-                                        Tippe in der Safari-Leiste auf das Symbol{' '}
-                                        <strong className="text-white font-semibold">Teilen</strong>.
+                                        {m.pwa.iosStep1Before}
+                                        <strong className="text-white font-semibold">
+                                            {m.pwa.iosStep1Bold}
+                                        </strong>
+                                        {m.pwa.iosStep1After}
                                     </span>
                                 </li>
                                 <li className="flex items-start gap-2.5">
@@ -81,11 +86,11 @@ export function PWAInstallButton() {
                                         className="text-[#f97316] shrink-0 mt-0.5"
                                     />
                                     <span>
-                                        Wähle im Menü{' '}
+                                        {m.pwa.iosStep2Before}
                                         <strong className="text-white font-semibold">
-                                            Zum Home-Bildschirm
-                                        </strong>{' '}
-                                        aus.
+                                            {m.pwa.iosStep2Bold}
+                                        </strong>
+                                        {m.pwa.iosStep2After}
                                     </span>
                                 </li>
                             </ol>
@@ -95,7 +100,7 @@ export function PWAInstallButton() {
                                 onClick={() => setShowIOSGuide(false)}
                                 className="mt-5 w-full h-10 rounded-lg bg-[#27272d] hover:bg-[#32323a] text-sm font-medium text-white transition-colors cursor-pointer"
                             >
-                                Verstanden
+                                {m.pwa.iosGotIt}
                             </button>
                         </div>
                     </div>

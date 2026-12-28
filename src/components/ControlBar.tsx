@@ -21,6 +21,7 @@ import {
     X,
 } from '@phosphor-icons/react';
 import { SequenceSlide } from '../types/player';
+import { useI18n } from '../i18n';
 
 interface ControlBarProps {
     visible: boolean;
@@ -87,6 +88,7 @@ export function ControlBar({
     onToggleFullscreen,
     onMenuOpenChange,
 }: ControlBarProps) {
+    const { m, fmt } = useI18n();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [volumePopupOpen, setVolumePopupOpen] = useState(false);
     const volumeWrapRef = useRef<HTMLDivElement | null>(null);
@@ -135,21 +137,24 @@ export function ControlBar({
         !isBlackout && (currentSlide?.type === 'image' || currentSlide?.type === 'video');
     const canFavoriteCurrent = !isBlackout && currentSlide?.type === 'image';
 
-    let positionLabel = 'Bereit';
-    let mobilePositionLabel = 'Bereit';
+    let positionLabel = m.controls.ready;
+    let mobilePositionLabel = m.controls.ready;
     if (isBlackout) {
-        positionLabel = 'Blackout aktiv (B zum Fortsetzen)';
-        mobilePositionLabel = 'Blackout aktiv';
+        positionLabel = m.controls.blackoutActive;
+        mobilePositionLabel = m.controls.blackoutActiveShort;
     } else if (currentSlide) {
         if (currentSlide.type === 'intro' || currentSlide.type === 'outro') {
             positionLabel =
-                currentSlide.title || (currentSlide.type === 'intro' ? 'Start' : 'Ende');
+                currentSlide.title ||
+                (currentSlide.type === 'intro'
+                    ? m.defaults.startFallback
+                    : m.defaults.endLabel);
             mobilePositionLabel = positionLabel;
         } else if (currentSlide.type === 'title') {
             positionLabel = currentSlide.themeTitle;
             mobilePositionLabel = currentSlide.themeTitle;
         } else {
-            const prefix = currentSlide.type === 'video' ? 'Video · ' : '';
+            const prefix = currentSlide.type === 'video' ? m.controls.videoPrefix : '';
             positionLabel = `${prefix}${currentSlide.themeTitle} · ${currentSlide.mediaNumber} / ${currentSlide.mediaTotal}`;
             mobilePositionLabel = `${prefix}${currentSlide.themeTitle}`;
         }
@@ -176,7 +181,8 @@ export function ControlBar({
             )}
 
             <footer
-                aria-label="Wiedergabesteuerung"
+                data-control-bar="true"
+                aria-label={m.controls.ariaLabel}
                 className={`fixed left-1/2 -translate-x-1/2 bottom-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-6 w-[calc(100vw-1rem)] max-w-[460px] md:w-[min(95vw,1080px)] md:max-w-none z-30 transition-all duration-300 ${
                     visible
                         ? 'opacity-100 translate-y-0 pointer-events-auto'
@@ -195,12 +201,12 @@ export function ControlBar({
                     <div className="max-h-[65vh] overflow-y-auto p-3 flex flex-col gap-2.5">
                         <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/8">
                             <span className="text-xs font-semibold text-[#d4d4dc] tracking-wide pl-1">
-                                Weitere Aktionen
+                                {m.controls.moreActions}
                             </span>
                             <button
                                 type="button"
                                 onClick={() => setMobileMenuOpen(false)}
-                                aria-label="Menü schließen"
+                                aria-label={m.controls.closeMenuAria}
                                 className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-white active:bg-white/10 transition-colors cursor-pointer"
                             >
                                 <X size={18} weight="duotone" />
@@ -224,11 +230,11 @@ export function ControlBar({
                                     <button
                                         type="button"
                                         onClick={onSkipTrack}
-                                        aria-label="Nächster Musiktitel"
+                                        aria-label={m.controls.nextTrackAria}
                                         className="h-9 px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-[#f4f4f5] bg-white/8 active:bg-white/16 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
                                     >
                                         <SkipForward size={15} weight="duotone" />
-                                        <span>Nächster</span>
+                                        <span>{m.controls.nextTrack}</span>
                                     </button>
                                 )}
                             </div>
@@ -239,7 +245,7 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onToggleMute}
-                                aria-label={isMuted ? 'Ton einschalten' : 'Stummschalten'}
+                                aria-label={isMuted ? m.controls.unmute : m.controls.mute}
                                 className={`w-9 h-9 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer ${
                                     isMuted ? 'text-[#a1a1aa] bg-white/5' : 'text-[#f97316] bg-[#f97316]/12'
                                 }`}
@@ -252,9 +258,9 @@ export function ControlBar({
                             </button>
                             <div className="flex-1 min-w-0 flex flex-col gap-1">
                                 <div className="flex items-center justify-between text-[11px] text-[#a1a1aa] tabular-nums">
-                                    <span>Lautstärke</span>
+                                    <span>{m.controls.volume}</span>
                                     <span className="font-semibold text-[#e4e4e7]">
-                                        {isMuted ? 'Stumm' : `${volume} %`}
+                                        {isMuted ? m.controls.muted : fmt(m.formats.percent, { value: volume })}
                                     </span>
                                 </div>
                                 <input
@@ -262,7 +268,7 @@ export function ControlBar({
                                     min={0}
                                     max={100}
                                     step={1}
-                                    aria-label="Musik-Lautstärke"
+                                    aria-label={m.controls.volumeAria}
                                     value={displayVolume}
                                     onChange={(e) => {
                                         const next = parseInt(e.target.value, 10);
@@ -281,7 +287,7 @@ export function ControlBar({
                                 className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
                             >
                                 <SkipBack size={18} weight="duotone" className="shrink-0" />
-                                <span className="truncate">Kapitel zurück</span>
+                                <span className="truncate">{m.controls.prevChapter}</span>
                             </button>
                             <button
                                 type="button"
@@ -289,7 +295,7 @@ export function ControlBar({
                                 className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
                             >
                                 <SkipForward size={18} weight="duotone" className="shrink-0" />
-                                <span className="truncate">Kapitel weiter</span>
+                                <span className="truncate">{m.controls.nextChapter}</span>
                             </button>
 
                             {canFavoriteCurrent && (
@@ -305,8 +311,8 @@ export function ControlBar({
                                     <Star size={17} weight="duotone" className="shrink-0" />
                                     <span className="truncate">
                                         {isCurrentFavorite
-                                            ? 'Favorit aktiv (2× Dauer)'
-                                            : 'Als Favorit markieren (2× Dauer)'}
+                                            ? m.controls.favoriteActive
+                                            : m.controls.favoriteAdd}
                                     </span>
                                 </button>
                             )}
@@ -323,7 +329,7 @@ export function ControlBar({
                                             weight="duotone"
                                             className="shrink-0 text-[#fb923c]"
                                         />
-                                        <span className="truncate">90° drehen</span>
+                                        <span className="truncate">{m.controls.rotate}</span>
                                     </button>
                                     <button
                                         type="button"
@@ -331,7 +337,7 @@ export function ControlBar({
                                         className="h-12 px-3 rounded-xl inline-flex items-center gap-2.5 text-xs font-medium text-[#fca5a5] bg-[#7f1d1d]/25 active:bg-[#7f1d1d]/40 border border-[#f87171]/20 transition-colors cursor-pointer min-w-0"
                                     >
                                         <Prohibit size={18} weight="duotone" className="shrink-0" />
-                                        <span className="truncate">Ausblenden</span>
+                                        <span className="truncate">{m.controls.hide}</span>
                                     </button>
                                 </>
                             )}
@@ -347,7 +353,7 @@ export function ControlBar({
                             >
                                 <EyeSlash size={18} weight="duotone" className="shrink-0" />
                                 <span className="truncate">
-                                    {isBlackout ? 'Bild wieder an' : 'Blackout'}
+                                    {isBlackout ? m.controls.resumePicture : m.controls.blackout}
                                 </span>
                             </button>
 
@@ -365,7 +371,9 @@ export function ControlBar({
                                 ) : (
                                     <SpeakerHigh size={18} weight="duotone" className="shrink-0" />
                                 )}
-                                <span className="truncate">{isMuted ? 'Ton an' : 'Ton aus'}</span>
+                                <span className="truncate">
+                                    {isMuted ? m.controls.soundOn : m.controls.soundOff}
+                                </span>
                             </button>
 
                             <button
@@ -378,7 +386,7 @@ export function ControlBar({
                                     weight="duotone"
                                     className="shrink-0"
                                 />
-                                <span className="truncate">Einstellungen</span>
+                                <span className="truncate">{m.controls.settings}</span>
                             </button>
 
                             <button
@@ -392,7 +400,9 @@ export function ControlBar({
                                     <CornersOut size={18} weight="duotone" className="shrink-0" />
                                 )}
                                 <span className="truncate">
-                                    {isFullscreen ? 'Vollbild aus' : 'Vollbild'}
+                                    {isFullscreen
+                                        ? m.controls.exitFullscreen
+                                        : m.controls.fullscreen}
                                 </span>
                             </button>
                         </div>
@@ -438,7 +448,7 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onPrev}
-                                aria-label="Vorheriges Medium"
+                                aria-label={m.controls.prevItem}
                                 className="h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center text-[#e4e4e7] active:bg-white/12 active:scale-95 transition-all cursor-pointer"
                             >
                                 <CaretLeft size={23} weight="duotone" />
@@ -447,7 +457,7 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={() => runAndCloseMenu(onOpenOverview)}
-                                aria-label="Folienübersicht öffnen"
+                                aria-label={m.controls.overviewAria}
                                 className="h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center text-[#e4e4e7] active:bg-white/12 active:scale-95 transition-all cursor-pointer"
                             >
                                 <SquaresFour size={22} weight="duotone" />
@@ -458,10 +468,10 @@ export function ControlBar({
                                 onClick={onTogglePlay}
                                 aria-label={
                                     isBlackout
-                                        ? 'Blackout beenden'
+                                        ? m.controls.endBlackout
                                         : isPlaying
-                                          ? 'Pause'
-                                          : 'Wiedergabe'
+                                          ? m.controls.pause
+                                          : m.controls.play
                                 }
                                 className="h-12 min-w-[60px] flex-[1.4] rounded-xl inline-flex items-center justify-center bg-[#f97316] active:bg-[#fb923c] text-[#09090b] active:scale-95 transition-all cursor-pointer shadow-[0_6px_18px_rgba(249,115,22,0.32)]"
                             >
@@ -475,7 +485,7 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onNext}
-                                aria-label="Nächstes Medium"
+                                aria-label={m.controls.nextItem}
                                 className="h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center text-[#e4e4e7] active:bg-white/12 active:scale-95 transition-all cursor-pointer"
                             >
                                 <CaretRight size={23} weight="duotone" />
@@ -484,7 +494,7 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                                aria-label="Weitere Aktionen"
+                                aria-label={m.controls.moreActions}
                                 aria-expanded={mobileMenuOpen}
                                 className={`h-11 min-w-[44px] flex-1 rounded-xl inline-flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
                                     mobileMenuOpen
@@ -510,8 +520,8 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onPrevTheme}
-                                title="Vorheriges Thema (P)"
-                                aria-label="Vorheriges Thema"
+                                title={m.controls.prevChapterTitle}
+                                aria-label={m.controls.prevChapter}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 <SkipBack size={19} weight="duotone" />
@@ -519,8 +529,8 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onPrev}
-                                title="Zurück (←)"
-                                aria-label="Vorheriges Medium"
+                                title={m.controls.prevTitle}
+                                aria-label={m.controls.prevItem}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 <CaretLeft size={20} weight="duotone" />
@@ -528,8 +538,8 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onTogglePlay}
-                                title="Start / Pause (Leertaste)"
-                                aria-label={isPlaying ? 'Pause' : 'Wiedergabe'}
+                                title={m.controls.playPauseTitle}
+                                aria-label={isPlaying ? m.controls.pause : m.controls.play}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] active:scale-95 transition-all cursor-pointer mx-0.5"
                             >
                                 {isPlaying ? (
@@ -541,8 +551,8 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onNext}
-                                title="Weiter (→)"
-                                aria-label="Nächstes Medium"
+                                title={m.controls.nextTitle}
+                                aria-label={m.controls.nextItem}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 <CaretRight size={20} weight="duotone" />
@@ -550,8 +560,8 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onNextTheme}
-                                title="Nächstes Thema (N)"
-                                aria-label="Nächstes Thema"
+                                title={m.controls.nextChapterTitle}
+                                aria-label={m.controls.nextChapter}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 <SkipForward size={19} weight="duotone" />
@@ -584,8 +594,8 @@ export function ControlBar({
                                             <button
                                                 type="button"
                                                 onClick={onSkipTrack}
-                                                title="Nächster Musiktitel (S)"
-                                                aria-label="Nächster Musiktitel"
+                                                title={m.controls.nextTrackTitle}
+                                                aria-label={m.controls.nextTrackAria}
                                                 className="inline-flex items-center justify-center w-5 h-5 rounded text-[#a1a1aa] hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
                                             >
                                                 <SkipForward size={13} weight="duotone" />
@@ -604,13 +614,13 @@ export function ControlBar({
                                     onClick={onToggleFavoriteCurrent}
                                     title={
                                         isCurrentFavorite
-                                            ? 'Favorit entfernen (* / L)'
-                                            : 'Als Favorit markieren – 2× Dauer (* / L)'
+                                            ? m.controls.favoriteRemoveTitle
+                                            : m.controls.favoriteAddTitle
                                     }
                                     aria-label={
                                         isCurrentFavorite
-                                            ? 'Favorit entfernen'
-                                            : 'Als Favorit markieren'
+                                            ? m.controls.favoriteRemoveAria
+                                            : m.controls.favoriteAddAria
                                     }
                                     className={`w-10 h-10 rounded-lg inline-flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all cursor-pointer ${
                                         isCurrentFavorite
@@ -626,8 +636,8 @@ export function ControlBar({
                                     <button
                                         type="button"
                                         onClick={onRotateCurrentSlide}
-                                        title="Um 90° drehen (R / Shift+R)"
-                                        aria-label="Aktuelles Medium um 90 Grad drehen"
+                                        title={m.controls.rotateTitle}
+                                        aria-label={m.controls.rotateAria}
                                         className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-[#fb923c] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                                     >
                                         <ArrowClockwise size={18} weight="duotone" />
@@ -635,8 +645,8 @@ export function ControlBar({
                                     <button
                                         type="button"
                                         onClick={onHideCurrentSlide}
-                                        title="Aktuelles Medium ausblenden (H)"
-                                        aria-label="Aktuelles Medium ausblenden"
+                                        title={m.controls.hideTitle}
+                                        aria-label={m.controls.hideAria}
                                         className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#a1a1aa] hover:text-[#f87171] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                                     >
                                         <Prohibit size={18} weight="duotone" />
@@ -646,8 +656,8 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={() => runAndCloseMenu(onOpenOverview)}
-                                title="Folienübersicht (G)"
-                                aria-label="Folienübersicht öffnen"
+                                title={m.controls.overviewTitle}
+                                aria-label={m.controls.overviewAria}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 <SquaresFour size={19} weight="duotone" />
@@ -655,9 +665,11 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onToggleBlackout}
-                                title="Blackout an/aus (B)"
+                                title={m.controls.blackoutTitle}
                                 aria-label={
-                                    isBlackout ? 'Blackout beenden' : 'Bildschirm schwarz schalten'
+                                    isBlackout
+                                        ? m.controls.endBlackout
+                                        : m.controls.blackoutStartAria
                                 }
                                 className={`w-10 h-10 rounded-lg inline-flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all cursor-pointer ${
                                     isBlackout
@@ -673,15 +685,17 @@ export function ControlBar({
                                 {volumePopupOpen && (
                                     <div
                                         role="dialog"
-                                        aria-label="Musik-Lautstärke"
+                                        aria-label={m.controls.volumeAria}
                                         className="absolute right-0 bottom-full mb-3 w-56 rounded-xl bg-[#141416]/95 border border-white/12 p-3.5 backdrop-blur-xl shadow-[0_18px_40px_rgba(0,0,0,0.78)] flex flex-col gap-2.5"
                                     >
                                         <div className="flex items-center justify-between text-xs tabular-nums">
                                             <span className="font-medium text-[#d4d4dc]">
-                                                Lautstärke
+                                                {m.controls.volume}
                                             </span>
                                             <span className="font-semibold text-white">
-                                                {isMuted ? 'Stumm' : `${volume} %`}
+                                                {isMuted
+                                                    ? m.controls.muted
+                                                    : fmt(m.formats.percent, { value: volume })}
                                             </span>
                                         </div>
                                         <input
@@ -689,7 +703,7 @@ export function ControlBar({
                                             min={0}
                                             max={100}
                                             step={1}
-                                            aria-label="Musik-Lautstärke"
+                                            aria-label={m.controls.volumeAria}
                                             value={displayVolume}
                                             onChange={(e) => {
                                                 const next = parseInt(e.target.value, 10);
@@ -710,12 +724,12 @@ export function ControlBar({
                                             {isMuted ? (
                                                 <>
                                                     <SpeakerHigh size={15} weight="duotone" />
-                                                    <span>Ton einschalten (M)</span>
+                                                    <span>{m.controls.unmuteShortcut}</span>
                                                 </>
                                             ) : (
                                                 <>
                                                     <SpeakerSlash size={15} weight="duotone" />
-                                                    <span>Stummschalten (M)</span>
+                                                    <span>{m.controls.muteShortcut}</span>
                                                 </>
                                             )}
                                         </button>
@@ -724,8 +738,8 @@ export function ControlBar({
                                 <button
                                     type="button"
                                     onClick={() => setVolumePopupOpen((prev) => !prev)}
-                                    title="Lautstärke (M zum Stummschalten)"
-                                    aria-label="Lautstärkeregler öffnen"
+                                    title={m.controls.openVolumeTitle}
+                                    aria-label={m.controls.openVolumeAria}
                                     aria-expanded={volumePopupOpen}
                                     className={`w-10 h-10 rounded-lg inline-flex items-center justify-center hover:bg-white/10 active:scale-95 transition-all cursor-pointer ${
                                         volumePopupOpen
@@ -746,8 +760,8 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={() => runAndCloseMenu(onOpenSettings)}
-                                title="Einstellungen (E)"
-                                aria-label="Einstellungen öffnen"
+                                title={m.controls.settingsTitle}
+                                aria-label={m.controls.settingsAria}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 <SlidersHorizontal size={19} weight="duotone" />
@@ -755,8 +769,12 @@ export function ControlBar({
                             <button
                                 type="button"
                                 onClick={onToggleFullscreen}
-                                title="Vollbild (F)"
-                                aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+                                title={m.controls.fullscreenTitle}
+                                aria-label={
+                                    isFullscreen
+                                        ? m.controls.exitFullscreen
+                                        : m.controls.fullscreen
+                                }
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
                             >
                                 {isFullscreen ? (

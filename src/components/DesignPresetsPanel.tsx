@@ -18,9 +18,15 @@ import {
     findMatchingTitlePresetId,
     getActiveTitleColors,
     getTitleFontConfig,
-    getTitleStyleLabel,
     hexToRgba,
 } from '../utils/designPresets';
+import {
+    translateColorName,
+    translateFontLabel,
+    translatePresetName,
+    translateTitleStyleLabel,
+    useI18n,
+} from '../i18n';
 
 interface DesignPresetsPanelProps {
     settings: PlayerSettings;
@@ -32,27 +38,22 @@ interface DesignPresetsPanelProps {
     onSelectMediaPreset: (preset: MediaDesignPreset) => void;
 }
 
-function getCategoryPositionLabel(style: PlayerSettings['titleStyle']): string {
-    switch (style) {
-        case 'accent':
-            return 'oben links';
-        case 'background':
-            return 'unten links';
-        case 'minimal':
-            return 'unten rechts';
-    }
-}
-
 function TitleMiniPreview({
     preset,
     accentColor,
     textColor,
     fontConfig,
+    previewTitle,
+    previewCount,
+    previewChapter,
 }: {
     preset: TitleDesignPreset;
     accentColor: string;
     textColor: string;
     fontConfig: TitleFontOption;
+    previewTitle: string;
+    previewCount: string;
+    previewChapter: string;
 }) {
     const isBg = preset.titleStyle === 'background';
     const isAccent = preset.titleStyle === 'accent';
@@ -81,7 +82,7 @@ function TitleMiniPreview({
                         letterSpacing: fontConfig.letterSpacing,
                     }}
                 >
-                    Sommer
+                    {previewTitle}
                 </span>
                 {isAccent && (
                     <span
@@ -94,7 +95,7 @@ function TitleMiniPreview({
                     className="text-[8px] leading-none truncate"
                     style={{ color: hexToRgba(textColor, 0.72) }}
                 >
-                    {preset.titleCount ? '24 Fotos' : 'Kapitel 1'}
+                    {preset.titleCount ? previewCount : previewChapter}
                 </span>
             </div>
         </div>
@@ -187,6 +188,7 @@ export function DesignPresetsPanel({
     onResetActiveTitleColors,
     onSelectMediaPreset,
 }: DesignPresetsPanelProps) {
+    const { lang, m, fmt } = useI18n();
     const activeTitlePresetId = useMemo(
         () => findMatchingTitlePresetId(settings),
         [settings]
@@ -196,10 +198,22 @@ export function DesignPresetsPanel({
         [settings]
     );
 
-    const activeTitlePresetName =
-        BUILTIN_TITLE_PRESETS.find((p) => p.id === activeTitlePresetId)?.name ?? 'Angepasst';
-    const activeMediaPresetName =
-        BUILTIN_MEDIA_PRESETS.find((p) => p.id === activeMediaPresetId)?.name ?? 'Angepasst';
+    const activeTitlePreset = BUILTIN_TITLE_PRESETS.find((p) => p.id === activeTitlePresetId);
+    const activeMediaPreset = BUILTIN_MEDIA_PRESETS.find((p) => p.id === activeMediaPresetId);
+    const activeTitlePresetName = activeTitlePreset
+        ? translatePresetName(activeTitlePreset.id, activeTitlePreset.name, lang)
+        : m.common.custom;
+    const activeMediaPresetName = activeMediaPreset
+        ? translatePresetName(activeMediaPreset.id, activeMediaPreset.name, lang)
+        : m.common.custom;
+
+    const categoryPosLabel =
+        settings.titleStyle === 'accent'
+            ? m.design.posTopLeft
+            : settings.titleStyle === 'background'
+              ? m.design.posBottomLeft
+              : m.design.posBottomRight;
+    const activeTitleStyleLabel = translateTitleStyleLabel(settings.titleStyle, lang);
 
     const activeFontConfig = getTitleFontConfig(settings.titleFont);
     const activeColors = getActiveTitleColors(settings);
@@ -210,11 +224,11 @@ export function DesignPresetsPanel({
 
     return (
         <div className="md:col-span-2 grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-            {/* 1. Titel & Kapitel */}
+            {/* 1. Titles & Chapters */}
             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                 <div className="flex items-baseline justify-between gap-3">
                     <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                        Titel &amp; Kapitel
+                        {m.design.titleSection}
                     </h3>
                     <span className="text-xs text-[#a1a1aa] truncate">
                         {activeTitlePresetName}
@@ -244,10 +258,13 @@ export function DesignPresetsPanel({
                                     accentColor={styleColors.accentColor}
                                     textColor={styleColors.textColor}
                                     fontConfig={activeFontConfig}
+                                    previewTitle={m.design.previewTitle}
+                                    previewCount={m.design.previewCount}
+                                    previewChapter={m.design.previewChapter}
                                 />
                                 <div className="flex items-center justify-between gap-1 min-w-0">
                                     <span className="text-xs font-medium text-[#f4f4f5] truncate">
-                                        {preset.name}
+                                        {translatePresetName(preset.id, preset.name, lang)}
                                     </span>
                                     {isActive && (
                                         <CheckCircle
@@ -264,11 +281,11 @@ export function DesignPresetsPanel({
 
                 {/* Global Title Font Picker */}
                 <div className="pt-3 border-t border-[#2a2a30] flex flex-col gap-2">
-                    <span className="text-xs font-medium text-[#a1a1aa]">Schriftart</span>
+                    <span className="text-xs font-medium text-[#a1a1aa]">{m.design.fontLabel}</span>
                     <div
                         className="grid grid-cols-2 sm:grid-cols-4 gap-2"
                         role="radiogroup"
-                        aria-label="Schriftart für Titel und Kategorie"
+                        aria-label={m.design.fontAria}
                     >
                         {TITLE_FONT_OPTIONS.map((font) => {
                             const selected = (settings.titleFont ?? 'modern') === font.id;
@@ -296,7 +313,7 @@ export function DesignPresetsPanel({
                                         Aa
                                     </span>
                                     <span className="text-[11px] truncate max-w-full">
-                                        {font.label}
+                                        {translateFontLabel(font.id, lang)}
                                     </span>
                                 </button>
                             );
@@ -308,7 +325,7 @@ export function DesignPresetsPanel({
                 <div className="pt-3 border-t border-[#2a2a30] flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-[#a1a1aa]">
-                            Farben für „{getTitleStyleLabel(settings.titleStyle)}“
+                            {fmt(m.design.colorsFor, { style: activeTitleStyleLabel })}
                         </span>
                         {hasCustomColors && (
                             <button
@@ -317,25 +334,26 @@ export function DesignPresetsPanel({
                                 className="inline-flex items-center gap-1 text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >
                                 <ArrowCounterClockwise size={12} weight="duotone" />
-                                Zurücksetzen
+                                {m.common.reset}
                             </button>
                         )}
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] text-[#8e8e98]">Akzentfarbe</span>
-                        <div className="flex items-center gap-1.5 flex-wrap" role="radiogroup" aria-label="Akzentfarbe">
+                        <span className="text-[11px] text-[#8e8e98]">{m.design.accentColor}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap" role="radiogroup" aria-label={m.design.accentColor}>
                             {TAILWIND_ACCENT_COLORS.map((swatch) => {
                                 const selected =
                                     activeColors.accentColor.toLowerCase() === swatch.hex.toLowerCase();
+                                const swatchLabel = translateColorName(swatch.token, swatch.name, lang);
                                 return (
                                     <button
                                         key={swatch.token}
                                         type="button"
                                         role="radio"
                                         aria-checked={selected}
-                                        aria-label={`Akzentfarbe ${swatch.name}`}
-                                        title={swatch.name}
+                                        aria-label={fmt(m.design.accentColorAria, { name: swatchLabel })}
+                                        title={swatchLabel}
                                         onClick={() => onUpdateActiveTitleColors({ accentColor: swatch.hex })}
                                         style={{ backgroundColor: swatch.hex }}
                                         className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-transform cursor-pointer ${
@@ -354,19 +372,20 @@ export function DesignPresetsPanel({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] text-[#8e8e98]">Textfarbe</span>
-                        <div className="flex items-center gap-1.5 flex-wrap" role="radiogroup" aria-label="Textfarbe">
+                        <span className="text-[11px] text-[#8e8e98]">{m.design.textColor}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap" role="radiogroup" aria-label={m.design.textColor}>
                             {TAILWIND_TEXT_COLORS.map((swatch) => {
                                 const selected =
                                     activeColors.textColor.toLowerCase() === swatch.hex.toLowerCase();
+                                const swatchLabel = translateColorName(swatch.token, swatch.name, lang);
                                 return (
                                     <button
                                         key={swatch.token}
                                         type="button"
                                         role="radio"
                                         aria-checked={selected}
-                                        aria-label={`Textfarbe ${swatch.name}`}
-                                        title={swatch.name}
+                                        aria-label={fmt(m.design.textColorAria, { name: swatchLabel })}
+                                        title={swatchLabel}
                                         onClick={() => onUpdateActiveTitleColors({ textColor: swatch.hex })}
                                         style={{ backgroundColor: swatch.hex }}
                                         className={`w-6 h-6 rounded-full border border-white/15 inline-flex items-center justify-center transition-transform cursor-pointer ${
@@ -388,9 +407,12 @@ export function DesignPresetsPanel({
                 {/* Small category label toggle */}
                 <label className="pt-3 border-t border-[#2a2a30] flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
                     <span className="flex flex-col">
-                        <span>Kategorie auf allen Bildern &amp; Videos anzeigen</span>
+                        <span>{m.design.showSlideCategory}</span>
                         <span className="text-[11px] text-[#8e8e98]">
-                            Position für „{getTitleStyleLabel(settings.titleStyle)}“: {getCategoryPositionLabel(settings.titleStyle)}
+                            {fmt(m.design.categoryPosition, {
+                                style: activeTitleStyleLabel,
+                                pos: categoryPosLabel,
+                            })}
                         </span>
                     </span>
                     <input
@@ -402,11 +424,11 @@ export function DesignPresetsPanel({
                 </label>
             </section>
 
-            {/* 2. Bilder & Videos */}
+            {/* 2. Photos & Videos */}
             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                 <div className="flex items-baseline justify-between gap-3">
                     <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                        Bilder &amp; Videos
+                        {m.design.mediaSection}
                     </h3>
                     <span className="text-xs text-[#a1a1aa] truncate">
                         {activeMediaPresetName}
@@ -437,7 +459,7 @@ export function DesignPresetsPanel({
                                 />
                                 <div className="flex items-center justify-between gap-1 min-w-0">
                                     <span className="text-xs font-medium text-[#f4f4f5] truncate">
-                                        {preset.name}
+                                        {translatePresetName(preset.id, preset.name, lang)}
                                     </span>
                                     {isActive && (
                                         <CheckCircle
@@ -453,9 +475,12 @@ export function DesignPresetsPanel({
                 </div>
 
                 <p className="text-xs text-[#8e8e98] pt-3 border-t border-[#2a2a30] leading-relaxed mt-auto">
-                    <strong className="font-medium text-[#c4c4cc]">Kino-Blur</strong> mit weichem Hintergrund &amp; sanftem Zoom,{' '}
-                    <strong className="font-medium text-[#c4c4cc]">Schwarz pur</strong> ruhig &amp; ablenkungsfrei,{' '}
-                    <strong className="font-medium text-[#c4c4cc]">Galerie-Rahmen</strong> im hellen Passepartout.
+                    <strong className="font-medium text-[#c4c4cc]">{m.design.mediaHelpCinema}</strong>
+                    {m.design.mediaHelpCinemaDesc}
+                    <strong className="font-medium text-[#c4c4cc]">{m.design.mediaHelpBlack}</strong>
+                    {m.design.mediaHelpBlackDesc}
+                    <strong className="font-medium text-[#c4c4cc]">{m.design.mediaHelpGallery}</strong>
+                    {m.design.mediaHelpGalleryDesc}
                 </p>
             </section>
         </div>

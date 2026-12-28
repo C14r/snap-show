@@ -15,6 +15,7 @@ import {
 import { MediaRotation, SequenceSlide, SlideShuffleMode } from '../types/player';
 import { cleanFilenameTitle } from '../utils/mediaLoader';
 import { getCachedThumbUrl, requestThumbUrl } from '../utils/thumbCache';
+import { useI18n } from '../i18n';
 
 const INITIAL_BATCH_SIZE = 60;
 const BATCH_INCREMENT = 60;
@@ -182,6 +183,7 @@ export function OverviewOverlay({
     onResetChapterOrder,
     onClose,
 }: OverviewOverlayProps) {
+    const { m, fmt } = useI18n();
     const [selectedChapterId, setSelectedChapterId] = useState<string>('__all__');
     const [visibleLimit, setVisibleLimit] = useState<number>(INITIAL_BATCH_SIZE);
     const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
@@ -378,7 +380,7 @@ export function OverviewOverlay({
         <div
             role="dialog"
             aria-modal="true"
-            aria-label="Folien- und Kapitelübersicht"
+            aria-label={m.overview.ariaLabel}
             onClick={onClose}
             className="fixed inset-0 bg-black/90 backdrop-blur-xl z-50 flex flex-col p-4 md:p-8"
         >
@@ -390,12 +392,15 @@ export function OverviewOverlay({
                 <header className="flex items-center justify-between gap-4 pb-3.5 md:pb-4 border-b border-white/10 shrink-0">
                     <div className="flex items-baseline gap-3 min-w-0">
                         <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-white">
-                            Übersicht
+                            {m.overview.title}
                         </h2>
                         <span className="text-xs md:text-sm text-[#a1a1aa] tabular-nums whitespace-nowrap">
                             {filteredEntries.length === sequence.length
-                                ? `${sequence.length} Folien`
-                                : `${filteredEntries.length} / ${sequence.length} Folien`}
+                                ? fmt(m.overview.countAll, { total: sequence.length })
+                                : fmt(m.overview.countFiltered, {
+                                      shown: filteredEntries.length,
+                                      total: sequence.length,
+                                  })}
                         </span>
                     </div>
                     <button
@@ -403,10 +408,14 @@ export function OverviewOverlay({
                         onClick={onClose}
                         title={
                             openedFromSetup
-                                ? 'Zurück zu Medien (Esc)'
-                                : 'Übersicht schließen (G / Esc)'
+                                ? m.overview.backToMediaTitle
+                                : m.overview.closeTitle
                         }
-                        aria-label={openedFromSetup ? 'Zurück zu Medien' : 'Übersicht schließen'}
+                        aria-label={
+                            openedFromSetup
+                                ? m.overview.backToMediaAria
+                                : m.overview.closeAria
+                        }
                         className={
                             openedFromSetup
                                 ? 'h-10 px-3.5 rounded-lg bg-[#1b1b20] hover:bg-[#27272e] border border-[#2a2a30] inline-flex items-center gap-1.5 text-xs font-medium text-[#e4e4e7] transition-colors shrink-0 cursor-pointer whitespace-nowrap'
@@ -414,7 +423,7 @@ export function OverviewOverlay({
                         }
                     >
                         {openedFromSetup ? (
-                            <span>Fertig</span>
+                            <span>{m.common.done}</span>
                         ) : (
                             <X size={20} weight="duotone" />
                         )}
@@ -424,7 +433,7 @@ export function OverviewOverlay({
                 {/* Chapter filter tabs */}
                 {chapters.length > 1 && (
                     <nav
-                        aria-label="Kapitel filtern"
+                        aria-label={m.overview.filterAria}
                         className="flex items-center gap-1.5 overflow-x-auto pt-3 pb-1.5 shrink-0 no-scrollbar"
                     >
                         <button
@@ -439,7 +448,7 @@ export function OverviewOverlay({
                                     : 'bg-[#1b1b20] text-[#d4d4dc] hover:bg-[#27272e]'
                             }`}
                         >
-                            Alle
+                            {m.overview.all}
                         </button>
                         {chapters.map((ch) => (
                             <button
@@ -466,10 +475,10 @@ export function OverviewOverlay({
                 <div className="flex items-center justify-between gap-3 py-2 text-xs text-[#a1a1aa] shrink-0">
                     <span className="truncate">
                         {!activeChapter
-                            ? 'Zum manuellen Sortieren zuerst ein Kapitel oben auswählen.'
+                            ? m.overview.hintPickChapter
                             : slideShuffle !== 'off'
-                              ? 'Zufalls-Modus aktiv – manuelle Reihenfolge ist pausiert.'
-                              : 'Bilder und Videos per Drag-and-Drop (oder mit ‹ ›) innerhalb dieses Kapitels umsortieren.'}
+                              ? m.overview.hintShuffleActive
+                              : m.overview.hintReorder}
                     </span>
                     {activeChapter && hasManualOrder && (
                         <button
@@ -478,7 +487,7 @@ export function OverviewOverlay({
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[#fb923c] hover:bg-[#f97316]/12 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
                             <ArrowCounterClockwise size={13} weight="duotone" />
-                            <span>Standard-Sortierung</span>
+                            <span>{m.overview.resetOrder}</span>
                         </button>
                     )}
                 </div>
@@ -563,7 +572,7 @@ export function OverviewOverlay({
                                         <LazyThumbImage
                                             cacheKey={slide.url}
                                             sourceUrl={slide.url}
-                                            alt={slide.name || 'Foto'}
+                                            alt={slide.name || m.defaults.photoFallback}
                                             rotation={rotation}
                                             scrollRoot={scrollContainer}
                                         />
@@ -580,7 +589,7 @@ export function OverviewOverlay({
                                                           slide.name,
                                                           captionStripPrefix
                                                       )
-                                                    : 'Video'}
+                                                    : m.defaults.videoFallback}
                                             </span>
                                             {durationText && (
                                                 <span className="text-[10px] text-[#a1a1aa] tabular-nums">
@@ -614,10 +623,10 @@ export function OverviewOverlay({
                                             </span>
                                             <span className="text-[10px] text-[#8e8e98]">
                                                 {slide.type === 'intro'
-                                                    ? 'Intro'
+                                                    ? m.overview.introLabel
                                                     : slide.type === 'outro'
-                                                      ? 'Outro'
-                                                      : 'Kapitel'}
+                                                      ? m.overview.outroLabel
+                                                      : m.overview.chapterLabel}
                                             </span>
                                         </div>
                                     )}
@@ -651,13 +660,13 @@ export function OverviewOverlay({
                                                     }}
                                                     title={
                                                         isFavorite
-                                                            ? 'Favorit entfernen (normal)'
-                                                            : 'Als Favorit markieren (2× Dauer)'
+                                                            ? m.overview.favoriteRemoveTitle
+                                                            : m.overview.favoriteAddTitle
                                                     }
                                                     aria-label={
                                                         isFavorite
-                                                            ? 'Favorit entfernen'
-                                                            : 'Als Favorit markieren'
+                                                            ? m.overview.favoriteRemoveAria
+                                                            : m.overview.favoriteAddAria
                                                     }
                                                     className={`h-8 md:h-7 px-1.5 rounded-lg inline-flex items-center justify-center gap-0.5 transition-all cursor-pointer ${
                                                         isFavorite
@@ -675,8 +684,10 @@ export function OverviewOverlay({
                                                     e.stopPropagation();
                                                     onRotateMediaKey(slide.slideKey);
                                                 }}
-                                                title="Um 90° drehen"
-                                                aria-label={`${slide.name || 'Medium'} um 90 Grad drehen`}
+                                                title={m.overview.rotateTitle}
+                                                aria-label={fmt(m.overview.rotateAria, {
+                                                    name: slide.name || m.defaults.mediaFallback,
+                                                })}
                                                 className="w-8 h-8 md:w-7 md:h-7 rounded-lg bg-black/72 hover:bg-[#f97316] text-white hover:text-[#09090b] inline-flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
                                             >
                                                 <ArrowClockwise size={14} weight="duotone" />
@@ -688,7 +699,7 @@ export function OverviewOverlay({
                                     <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
                                         {isActive && (
                                             <div className="pointer-events-none bg-[#f97316] text-[#09090b] text-[10px] font-bold px-1.5 py-0.5 rounded">
-                                                Aktiv
+                                                {m.overview.activeBadge}
                                             </div>
                                         )}
                                         {isDraggable && mediaPos >= 0 && (
@@ -700,8 +711,8 @@ export function OverviewOverlay({
                                                         e.stopPropagation();
                                                         moveByDelta(slide.slideKey, -1);
                                                     }}
-                                                    title="Nach vorne verschieben"
-                                                    aria-label="Nach vorne verschieben"
+                                                    title={m.overview.moveEarlier}
+                                                    aria-label={m.overview.moveEarlier}
                                                     className="w-7 h-7 md:w-6 md:h-6 rounded-md bg-black/75 hover:bg-[#f97316] text-white hover:text-[#09090b] disabled:opacity-30 disabled:hover:bg-black/75 disabled:hover:text-white inline-flex items-center justify-center cursor-pointer disabled:cursor-default"
                                                 >
                                                     <CaretLeft size={13} weight="duotone" />
@@ -713,8 +724,8 @@ export function OverviewOverlay({
                                                         e.stopPropagation();
                                                         moveByDelta(slide.slideKey, 1);
                                                     }}
-                                                    title="Nach hinten verschieben"
-                                                    aria-label="Nach hinten verschieben"
+                                                    title={m.overview.moveLater}
+                                                    aria-label={m.overview.moveLater}
                                                     className="w-7 h-7 md:w-6 md:h-6 rounded-md bg-black/75 hover:bg-[#f97316] text-white hover:text-[#09090b] disabled:opacity-30 disabled:hover:bg-black/75 disabled:hover:text-white inline-flex items-center justify-center cursor-pointer disabled:cursor-default"
                                                 >
                                                     <CaretRight size={13} weight="duotone" />
@@ -741,7 +752,10 @@ export function OverviewOverlay({
                                 }
                                 className="px-4 py-2 rounded-lg bg-[#1b1b20] hover:bg-[#27272e] text-xs font-medium text-[#d4d4dc] transition-colors cursor-pointer tabular-nums"
                             >
-                                Weitere anzeigen ({displayedEntries.length} / {filteredEntries.length})
+                                {fmt(m.overview.loadMore, {
+                                    shown: displayedEntries.length,
+                                    total: filteredEntries.length,
+                                })}
                             </button>
                         </div>
                     )}

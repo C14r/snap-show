@@ -7,6 +7,7 @@ import {
     ThemePresetOverride,
 } from '../types/player';
 import { sanitizeMediaFrame, sanitizeTitleFont, sanitizeTitleStyleColors } from './designPresets';
+import { detectInitialLang, getDefaultIntroOutro } from '../i18n';
 
 const AUTOSAVE_DEFAULT_MIGRATION_KEY = 'beamer_foto_player_autosave_default_v1';
 
@@ -34,8 +35,10 @@ export function loadSettings(): PlayerSettings {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) {
             localStorage.setItem(AUTOSAVE_DEFAULT_MIGRATION_KEY, '1');
+            const initialDefaults = getDefaultIntroOutro(detectInitialLang());
             return {
                 ...DEFAULT_SETTINGS,
+                ...initialDefaults,
                 titleStyleColors: sanitizeTitleStyleColors(DEFAULT_SETTINGS.titleStyleColors),
             };
         }
@@ -181,7 +184,7 @@ function sanitizeThemeOverrides(raw: unknown): ThemePresetOverride[] | undefined
 export function buildFolderConfigJson(
     settings: PlayerSettings,
     themeOverrides?: ThemePresetOverride[],
-    name = 'Ordner-Konfiguration',
+    name = 'Folder Configuration',
     hiddenMediaKeys?: string[],
     mediaRotations?: Record<string, MediaRotation>,
     favoriteMediaKeys?: string[],
@@ -212,7 +215,7 @@ export function buildFolderConfigJson(
 export function exportFolderConfigToJson(
     settings: PlayerSettings,
     themeOverrides?: ThemePresetOverride[],
-    name = 'Ordner-Konfiguration',
+    name = 'Folder Configuration',
     hiddenMediaKeys?: string[],
     mediaRotations?: Record<string, MediaRotation>,
     favoriteMediaKeys?: string[],
@@ -242,7 +245,7 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
     const text = await file.text();
     const parsed = JSON.parse(text) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Ungültige snapshow.json');
+        throw new Error('Invalid snapshow.json');
     }
 
     const root = parsed as Record<string, unknown>;
@@ -272,7 +275,7 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
         !mediaRotations &&
         !chapterMediaOrders
     ) {
-        throw new Error('Keine gültigen Einstellungen in snapshow.json');
+        throw new Error('No valid settings found in snapshow.json');
     }
 
     return {

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { X } from '@phosphor-icons/react';
+import { useI18n } from '../i18n';
 
 interface TestPatternOverlayProps {
     open: boolean;
@@ -40,6 +41,7 @@ export function TestPatternOverlay({
     contrastPct,
     onClose,
 }: TestPatternOverlayProps) {
+    const { m, fmt } = useI18n();
     useEffect(() => {
         if (!open) return;
         const onKeyDown = (e: KeyboardEvent) => {
@@ -64,7 +66,7 @@ export function TestPatternOverlay({
         <div
             role="dialog"
             aria-modal="true"
-            aria-label="Beamer-Testbild"
+            aria-label={m.testPattern.ariaLabel}
             onClick={onClose}
             className="fixed inset-0 z-[80] bg-black overflow-hidden select-none cursor-pointer"
         >
@@ -139,7 +141,7 @@ export function TestPatternOverlay({
                         className="absolute border-2 border-dashed border-[#f97316] pointer-events-none"
                     >
                         <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[11px] font-medium text-[#fb923c] tabular-nums">
-                            Sicherheitsrand {safeAreaPct} %
+                            {fmt(m.testPattern.safeMargin, { pct: safeAreaPct })}
                         </span>
                     </div>
                 )}
@@ -166,13 +168,13 @@ export function TestPatternOverlay({
                     </div>
 
                     <div className="px-4 py-1.5 rounded-lg bg-black/80 border border-white/15 text-xs md:text-sm text-[#e4e4e7] tabular-nums flex items-center gap-3">
-                        <span className="font-semibold text-white">Beamer-Testbild</span>
+                        <span className="font-semibold text-white">{m.testPattern.title}</span>
                         <span className="text-[#52525b]">·</span>
-                        <span>Rand {safeAreaPct} %</span>
+                        <span>{fmt(m.testPattern.marginShort, { pct: safeAreaPct })}</span>
                         <span className="text-[#52525b]">·</span>
-                        <span>Helligkeit {brightnessPct} %</span>
+                        <span>{fmt(m.testPattern.brightnessShort, { pct: brightnessPct })}</span>
                         <span className="text-[#52525b]">·</span>
-                        <span>Kontrast {contrastPct} %</span>
+                        <span>{fmt(m.testPattern.contrastShort, { pct: contrastPct })}</span>
                     </div>
                 </div>
             </div>
@@ -184,11 +186,11 @@ export function TestPatternOverlay({
                     e.stopPropagation();
                     onClose();
                 }}
-                aria-label="Testbild schließen"
+                aria-label={m.testPattern.closeAria}
                 className="fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] h-10 px-3.5 rounded-xl bg-black/80 hover:bg-[#1b1b20] border border-white/20 text-xs font-medium text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
                 <X size={16} weight="duotone" />
-                <span>Schließen (Esc)</span>
+                <span>{m.testPattern.closeButton}</span>
             </button>
         </div>
     );

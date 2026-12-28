@@ -10,8 +10,15 @@ import {
     ThemePresetOverride,
     VIDEO_EXTS,
 } from '../types/player';
-
-const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+import {
+    Lang,
+    formatDurationEstimateForLang,
+    formatMediaCountForLang,
+    formatRemainingTimeForLang,
+    formatSecondsForLang,
+    getCollatorForLang,
+    getMessages,
+} from '../i18n';
 
 export function getExtension(filename: string): string {
     const idx = filename.lastIndexOf('.');
@@ -23,8 +30,8 @@ export function stripExtension(filename: string): string {
     return idx > 0 ? filename.slice(0, idx) : filename;
 }
 
-export function formatSeconds(val: number): string {
-    return `${Number(val).toFixed(1).replace('.', ',')} s`;
+export function formatSeconds(val: number, lang: Lang = 'en'): string {
+    return formatSecondsForLang(val, lang);
 }
 
 export function cleanFolderTitle(name: string, stripPrefix: boolean): string {
@@ -45,11 +52,12 @@ export function cleanFilenameTitle(filename: string, stripPrefix: boolean): stri
     return result || stripExtension(filename);
 }
 
-export function formatMediaCount(photoCount: number, videoCount: number): string {
-    const parts: string[] = [];
-    if (photoCount > 0) parts.push(`${photoCount} ${photoCount === 1 ? 'Foto' : 'Fotos'}`);
-    if (videoCount > 0) parts.push(`${videoCount} ${videoCount === 1 ? 'Video' : 'Videos'}`);
-    return parts.length > 0 ? parts.join(' · ') : '0 Dateien';
+export function formatMediaCount(
+    photoCount: number,
+    videoCount: number,
+    lang: Lang = 'en'
+): string {
+    return formatMediaCountForLang(photoCount, videoCount, lang);
 }
 
 export interface ParsedEntryFile {
@@ -67,13 +75,16 @@ export interface ParsedMediaLibrary {
 
 export function parseEntryFiles(
     entries: ParsedEntryFile[],
-    stripPrefix: boolean
+    stripPrefix: boolean,
+    lang: Lang = 'en'
 ): ParsedMediaLibrary {
+    const collator = getCollatorForLang(lang);
+    const msgs = getMessages(lang);
     const themeMap = new Map<string, ThemeGroup>();
     const audioFiles: AudioTrack[] = [];
     const blobUrls: string[] = [];
     let configFile: File | undefined;
-    let rootFolderName = 'Ausgewählte Dateien';
+    let rootFolderName = msgs.defaults.selectedFiles;
 
     const allHaveSlash =
         entries.length > 0 &&
@@ -138,7 +149,7 @@ export function parseEntryFiles(
         const isVideo = VIDEO_EXTS.has(ext);
         if (isImage || isVideo) {
             const groupKey = subFolder ?? '__Allgemein__';
-            const rawName = subFolder ?? 'Allgemein';
+            const rawName = subFolder ?? msgs.defaults.generalChapter;
             if (!themeMap.has(groupKey)) {
                 themeMap.set(groupKey, {
                     id: groupKey,
@@ -176,13 +187,17 @@ export function parseEntryFiles(
     return { rootFolderName, themes, audioFiles, blobUrls, configFile };
 }
 
-export function parseFileList(fileList: FileList | File[], stripPrefix: boolean): ParsedMediaLibrary {
+export function parseFileList(
+    fileList: FileList | File[],
+    stripPrefix: boolean,
+    lang: Lang = 'en'
+): ParsedMediaLibrary {
     const files = Array.from(fileList || []);
     const entries: ParsedEntryFile[] = files.map((file) => ({
         file,
         relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
     }));
-    return parseEntryFiles(entries, stripPrefix);
+    return parseEntryFiles(entries, stripPrefix, lang);
 }
 
 interface FileSystemEntryLike {
@@ -260,7 +275,8 @@ async function traverseEntry(
 
 export async function parseDataTransfer(
     dataTransfer: DataTransfer,
-    stripPrefix: boolean
+    stripPrefix: boolean,
+    lang: Lang = 'en'
 ): Promise<ParsedMediaLibrary> {
     const items = Array.from(dataTransfer.items || []);
     const entriesWithWebkit = items
@@ -276,10 +292,10 @@ export async function parseDataTransfer(
         for (const entry of entriesWithWebkit) {
             await traverseEntry(entry, '', collected);
         }
-        return parseEntryFiles(collected, stripPrefix);
+        return parseEntryFiles(collected, stripPrefix, lang);
     }
 
-    return parseFileList(dataTransfer.files, stripPrefix);
+    return parseFileList(dataTransfer.files, stripPrefix, lang);
 }
 
 // File System Access API (Chrome / Edge / Chromium) for direct snapshow.json write-back
@@ -347,7 +363,8 @@ export interface DirectoryPickerResult {
 }
 
 export async function openFolderWithPicker(
-    stripPrefix: boolean
+    stripPrefix: boolean,
+    lang: Lang = 'en'
 ): Promise<DirectoryPickerResult | null> {
     const picker = (window as WindowWithDirectoryPicker).showDirectoryPicker;
     if (!picker) {
@@ -367,7 +384,7 @@ export async function openFolderWithPicker(
     const collected: ParsedEntryFile[] = [];
     await traverseDirectoryHandle(dirHandle, dirHandle.name, collected);
     return {
-        library: parseEntryFiles(collected, stripPrefix),
+        library: parseEntryFiles(collected, stripPrefix, lang),
         directoryHandle: dirHandle,
     };
 }
@@ -379,7 +396,8 @@ export interface ReopenedFolderResult {
 
 export async function readFolderFromHandle(
     dirHandle: FileSystemDirectoryHandleLike,
-    stripPrefix: boolean
+    stripPrefix: boolean,
+    lang: Lang = 'en'
 ): Promise<ReopenedFolderResult> {
     let writable = true;
     if (dirHandle.requestPermission) {
@@ -423,7 +441,7 @@ export async function readFolderFromHandle(
     const collected: ParsedEntryFile[] = [];
     await traverseDirectoryHandle(dirHandle, dirHandle.name, collected);
     return {
-        library: parseEntryFiles(collected, stripPrefix),
+        library: parseEntryFiles(collected, stripPrefix, lang),
         writable,
     };
 }
@@ -490,8 +508,10 @@ export function sortThemeItems(
     items: ThemeGroup['items'],
     mediaSort: PlayerSettings['mediaSort'],
     manualOrder?: string[],
-    mediaTimestamps?: Record<string, number>
+    mediaTimestamps?: Record<string, number>,
+    lang: Lang = 'en'
 ): ThemeGroup['items'] {
+    const collator = getCollatorForLang(lang);
     const compareDefault = (a: ThemeGroup['items'][number], b: ThemeGroup['items'][number]) => {
         if (mediaSort === 'date') {
             const tsA = mediaTimestamps?.[a.key] ?? a.file?.lastModified ?? Number.MAX_SAFE_INTEGER;
@@ -528,8 +548,10 @@ export function buildSequence(
     shuffleSeed = 1,
     mediaTimestamps?: Record<string, number>,
     favoriteKeys?: Set<string>,
-    chapterMediaOrders?: Record<string, string[]>
+    chapterMediaOrders?: Record<string, string[]>,
+    lang: Lang = 'en'
 ): SequenceSlide[] {
+    const msgs = getMessages(lang);
     const seq: SequenceSlide[] = [];
     const activeThemes = themes
         .filter((t) => t.enabled)
@@ -544,7 +566,7 @@ export function buildSequence(
     const firstBgUrl = firstImage ? firstImage.url : '';
 
     if (settings.introEnabled) {
-        const introTitle = settings.introTitle.trim() || 'Präsentation';
+        const introTitle = settings.introTitle.trim() || msgs.defaults.presentationFallback;
         seq.push({
             slideKey: 'intro',
             type: 'intro',
@@ -592,7 +614,13 @@ export function buildSequence(
         activeThemes.forEach((theme, tIdx) => {
             const displayTitle = theme.customTitle.trim() || theme.rawName;
             const manualOrder = chapterMediaOrders?.[theme.rawName];
-            const baseItems = sortThemeItems(theme.items, settings.mediaSort, manualOrder, mediaTimestamps);
+            const baseItems = sortThemeItems(
+                theme.items,
+                settings.mediaSort,
+                manualOrder,
+                mediaTimestamps,
+                lang
+            );
             const orderedItems =
                 settings.slideShuffle === 'theme'
                     ? seededShuffle(baseItems, shuffleSeed + tIdx * 997)
@@ -639,7 +667,7 @@ export function buildSequence(
     }
 
     if (settings.outroEnabled) {
-        const outroTitle = settings.outroTitle.trim() || 'Vielen Dank!';
+        const outroTitle = settings.outroTitle.trim() || msgs.defaults.outroTitle;
         const lastImage = [...activeThemes]
             .reverse()
             .flatMap((t) => [...t.items].reverse())
@@ -706,30 +734,12 @@ export function estimateTotalDurationSec(
     return total;
 }
 
-export function formatRemainingTime(totalSeconds: number): string {
-    const secs = Math.max(0, Math.round(totalSeconds));
-    if (secs < 60) return `noch ca. ${secs} Sek.`;
-    const mins = Math.floor(secs / 60);
-    const remSecs = secs % 60;
-    if (mins >= 60) {
-        const hrs = Math.floor(mins / 60);
-        const remMins = mins % 60;
-        return remMins > 0 ? `noch ca. ${hrs} Std. ${remMins} Min.` : `noch ca. ${hrs} Std.`;
-    }
-    return `noch ca. ${mins}:${String(remSecs).padStart(2, '0')} Min.`;
+export function formatRemainingTime(totalSeconds: number, lang: Lang = 'en'): string {
+    return formatRemainingTimeForLang(totalSeconds, lang);
 }
 
-export function formatDurationEstimate(totalSeconds: number): string {
-    const secs = Math.max(0, Math.round(totalSeconds));
-    if (secs < 60) return `ca. ${secs} Sek.`;
-    const mins = Math.floor(secs / 60);
-    const remSecs = secs % 60;
-    if (mins >= 60) {
-        const hrs = Math.floor(mins / 60);
-        const remMins = mins % 60;
-        return remMins > 0 ? `ca. ${hrs} Std. ${remMins} Min.` : `ca. ${hrs} Std.`;
-    }
-    return remSecs >= 15 ? `ca. ${mins}:${String(remSecs).padStart(2, '0')} Min.` : `ca. ${mins} Min.`;
+export function formatDurationEstimate(totalSeconds: number, lang: Lang = 'en'): string {
+    return formatDurationEstimateForLang(totalSeconds, lang);
 }
 
 export function probeVideoDuration(url: string): Promise<number | null> {

@@ -39,7 +39,15 @@ import {
     VideoAudioMode,
     ZipProgress,
 } from '../types/player';
-import { formatDurationEstimate, formatMediaCount, formatSeconds } from '../utils/mediaLoader';
+import {
+    formatDurationEstimateForLang,
+    formatMediaCountForLang,
+    formatPercentForLang,
+    formatSecondsForLang,
+    formatTopicCountForLang,
+    formatTrackCountForLang,
+    useI18n,
+} from '../i18n';
 import { DesignPresetsPanel } from './DesignPresetsPanel';
 import { HelpTabContent } from './HelpTabContent';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -48,15 +56,14 @@ export type SetupTab = 'media' | 'slides' | 'design' | 'audio' | 'control' | 'he
 
 const TABS: {
     id: SetupTab;
-    label: string;
     Icon: React.ComponentType<{ size?: number; weight?: 'duotone'; className?: string }>;
 }[] = [
-    { id: 'media', label: 'Medien', Icon: Images },
-    { id: 'slides', label: 'Folien', Icon: Slideshow },
-    { id: 'design', label: 'Design', Icon: Palette },
-    { id: 'audio', label: 'Ton', Icon: MusicNotes },
-    { id: 'control', label: 'Steuerung', Icon: SlidersHorizontal },
-    { id: 'help', label: 'Anleitung', Icon: BookOpen },
+    { id: 'media', Icon: Images },
+    { id: 'slides', Icon: Slideshow },
+    { id: 'design', Icon: Palette },
+    { id: 'audio', Icon: MusicNotes },
+    { id: 'control', Icon: SlidersHorizontal },
+    { id: 'help', Icon: BookOpen },
 ];
 
 interface SetupDialogProps {
@@ -142,6 +149,7 @@ export function SetupDialog({
     onExportFolderConfig,
     onImportFolderConfigFile,
 }: SetupDialogProps) {
+    const { lang, setLang, m, fmt } = useI18n();
     const folderInputRef = useRef<HTMLInputElement | null>(null);
     const zipInputRef = useRef<HTMLInputElement | null>(null);
     const configInputRef = useRef<HTMLInputElement | null>(null);
@@ -276,7 +284,7 @@ export function SetupDialog({
                                 href="https://github.com/C14r/snap-show"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title="Quellcode auf GitHub öffnen"
+                                title={m.header.githubTitle}
                                 className="inline-flex items-center gap-1 text-xs text-[#7c7c86] hover:text-[#f97316] transition-colors whitespace-nowrap"
                             >
                                 <GithubLogo size={13} weight="duotone" className="shrink-0" />
@@ -284,17 +292,42 @@ export function SetupDialog({
                             </a>
                         </div>
                         <p className="text-sm text-[#a1a1aa] mt-0.5">
-                            <span className="text-[#d4d4dc] font-medium">100 % lokal auf deinem Gerät</span> – es wird nichts hochgeladen. Fotos, Videos und Musik direkt als Präsentation abspielen.
+                            <span className="text-[#d4d4dc] font-medium">{m.header.taglineStrong}</span>
+                            {m.header.taglineRest}
                         </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                        <div
+                            role="group"
+                            aria-label={m.header.languageSwitchLabel}
+                            className="inline-flex items-center rounded-lg bg-[#0f0f12] border border-[#2a2a30] p-0.5 shrink-0"
+                        >
+                            {(['de', 'en'] as const).map((code) => {
+                                const active = lang === code;
+                                return (
+                                    <button
+                                        key={code}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => setLang(code)}
+                                        className={`px-2 py-1 rounded-md text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
+                                            active
+                                                ? 'bg-[#f97316] text-[#09090b]'
+                                                : 'text-[#8e8e98] hover:text-[#f4f4f5]'
+                                        }`}
+                                    >
+                                        {code.toUpperCase()}
+                                    </button>
+                                );
+                            })}
+                        </div>
                         <PWAInstallButton />
                         {isStarted && (
                             <button
                                 type="button"
                                 onClick={onClose}
-                                title="Schließen (Esc)"
-                                aria-label="Einstellungen schließen"
+                                title={m.header.closeTitle}
+                                aria-label={m.header.closeAria}
                                 className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#d4d4dc] hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
                             >
                                 <X size={20} weight="duotone" />
@@ -306,7 +339,7 @@ export function SetupDialog({
                 {/* Horizontal Tab Bar */}
                 <div
                     role="tablist"
-                    aria-label="Einstellungsbereiche"
+                    aria-label={m.header.tabsAria}
                     className="px-6 border-b border-[#2a2a30] flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar shrink-0"
                 >
                     {TABS.map((tab, idx) => {
@@ -337,7 +370,7 @@ export function SetupDialog({
                                     weight="duotone"
                                     className={isSelected ? 'text-[#f97316]' : 'text-current opacity-80'}
                                 />
-                                <span>{tab.label}</span>
+                                <span>{m.tabs[tab.id]}</span>
                                 {isSelected && (
                                     <span
                                         aria-hidden="true"
@@ -356,27 +389,27 @@ export function SetupDialog({
                     aria-labelledby={`tab-${activeTab}`}
                     className="setup-scroll flex-1 overflow-y-auto p-6"
                 >
-                    {/* TAB 1: MEDIEN */}
+                    {/* TAB 1: MEDIA */}
                     {activeTab === 'media' && (
                         <div className="flex flex-col gap-5">
                         <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                             <div className="flex items-center justify-between gap-3 flex-wrap">
-                                <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Ordner &amp; Themen</h3>
+                                <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">{m.media.sectionTitle}</h3>
                                 <div className="flex items-center gap-3 flex-wrap">
                                     <span className="text-xs text-[#a1a1aa] tabular-nums">
                                         {totalMedia > 0
-                                            ? `${themes.length} ${themes.length === 1 ? 'Thema' : 'Themen'} · ${formatMediaCount(totalPhotos, totalVideos)}`
-                                            : 'Kein Ordner gewählt'}
+                                            ? `${formatTopicCountForLang(themes.length, lang)} · ${formatMediaCountForLang(totalPhotos, totalVideos, lang)}`
+                                            : m.media.noFolder}
                                     </span>
                                     {activeTotalMedia > 0 && (
                                         <button
                                             type="button"
                                             onClick={() => onOpenOverview()}
-                                            title="Folienübersicht öffnen, um Bilder zu sortieren oder als Favorit zu markieren"
+                                            title={m.media.overviewTitle}
                                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] hover:border-[#3c3c46] text-xs font-medium text-[#e4e4e7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                         >
                                             <SquaresFour size={14} weight="duotone" className="text-[#f97316]" />
-                                            <span>Folienübersicht</span>
+                                            <span>{m.media.overviewButton}</span>
                                         </button>
                                     )}
                                 </div>
@@ -399,49 +432,51 @@ export function SetupDialog({
                                     <div className="min-w-0 flex-1">
                                         <div className="text-sm font-medium text-[#f4f4f5] truncate">
                                             {isDraggingFiles
-                                                ? 'Ordner oder ZIP-Datei jetzt loslassen …'
+                                                ? m.media.dropActive
                                                 : totalMedia > 0
-                                                    ? `Geladen: „${rootFolderName}“`
-                                                    : 'Hauptordner oder ZIP-Show hierher ziehen'}
+                                                    ? fmt(m.media.dropLoaded, { name: rootFolderName })
+                                                    : m.media.dropIdle}
                                         </div>
                                         <div className="text-xs text-[#8e8e98] mt-0.5 leading-relaxed">
-                                            Unterordner werden als Kapitel erkannt. Musik im Hauptordner oder in musik/. Enthaltene <span className="font-mono text-[#c4c4cc]">snapshow.json</span> wird automatisch geladen.
+                                            {m.media.dropHintBefore}
+                                            <span className="font-mono text-[#c4c4cc]">snapshow.json</span>
+                                            {m.media.dropHintAfter}
                                         </div>
                                         {(folderConfigStatus || hasWritableFolder) && (
                                             <div className="mt-1.5 flex items-center gap-3 flex-wrap">
                                                 {folderConfigStatus === 'loaded' && (
                                                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#fb923c]">
                                                         <FileCode size={14} weight="duotone" className="shrink-0" />
-                                                        snapshow.json automatisch übernommen
+                                                        {m.media.configLoaded}
                                                     </span>
                                                 )}
                                                 {folderConfigStatus === 'saved' && (
                                                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4ade80]">
                                                         <FileCode size={14} weight="duotone" className="shrink-0" />
-                                                        snapshow.json im Ordner gespeichert
+                                                        {m.media.configSaved}
                                                     </span>
                                                 )}
                                                 {folderConfigStatus === 'error' && (
                                                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#f87171]">
                                                         <FileCode size={14} weight="duotone" className="shrink-0" />
-                                                        snapshow.json gefunden, aber ungültig
+                                                        {m.media.configError}
                                                     </span>
                                                 )}
                                                 {hasWritableFolder && (
                                                     <>
                                                         {settings.autoSaveFolderConfig && (
                                                             <span className="text-xs text-[#4ade80]">
-                                                                Schreibzugriff &amp; Auto-Save aktiv
+                                                                {m.media.autoSaveActive}
                                                             </span>
                                                         )}
                                                         <button
                                                             type="button"
                                                             onClick={() => onExportFolderConfig(themes.length > 0)}
-                                                            title="Aktuelle Einstellungen und Kapitel direkt als snapshow.json in den Ordner speichern"
+                                                            title={m.media.saveSettingsDirectTitle}
                                                             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f4f4f5] hover:text-[#fb923c] underline underline-offset-2 decoration-[#3c3c46] hover:decoration-[#f97316] transition-colors cursor-pointer"
                                                         >
                                                             <FloppyDisk size={14} weight="duotone" className="shrink-0 text-[#f97316]" />
-                                                            Einstellungen speichern
+                                                            {m.media.saveSettings}
                                                         </button>
                                                     </>
                                                 )}
@@ -482,28 +517,28 @@ export function SetupDialog({
                                         className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#3c3c46] text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <FolderOpen size={17} weight="duotone" />
-                                        Ordner wählen
+                                        {m.media.chooseFolder}
                                     </button>
                                     <button
                                         type="button"
                                         disabled={zipProgress !== null}
                                         onClick={() => zipInputRef.current?.click()}
-                                        title="Eine komplette Show als .zip-Datei lokal öffnen"
+                                        title={m.media.openZipTitle}
                                         className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <FileArchive size={16} weight="duotone" className="text-[#f97316]" />
-                                        ZIP öffnen
+                                        {m.media.openZip}
                                     </button>
                                     {supportsDirectoryPicker && (
                                         <button
                                             type="button"
                                             disabled={zipProgress !== null}
                                             onClick={onOpenWritableFolder}
-                                            title="In Chrome/Edge mit Schreibzugriff öffnen, um snapshow.json direkt im Ordner zu speichern"
+                                            title={m.media.openWritableTitle}
                                             className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#f97316]/45 text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                         >
                                             <FloppyDisk size={16} weight="duotone" className="text-[#f97316]" />
-                                            Mit Schreibzugriff
+                                            {m.media.openWritable}
                                         </button>
                                     )}
                                     {supportsDirectoryPicker && lastSavedFolderName && (
@@ -511,11 +546,11 @@ export function SetupDialog({
                                             type="button"
                                             disabled={zipProgress !== null}
                                             onClick={onReopenLastFolder}
-                                            title={`Zuletzt geöffneten Ordner „${lastSavedFolderName}“ wieder laden`}
+                                            title={fmt(m.media.lastFolderTitle, { name: lastSavedFolderName })}
                                             className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-[#18181c] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[260px] sm:ml-auto"
                                         >
                                             <ClockCounterClockwise size={16} weight="duotone" className="text-[#f97316] shrink-0" />
-                                            <span className="truncate">Zuletzt: {lastSavedFolderName}</span>
+                                            <span className="truncate">{fmt(m.media.lastFolder, { name: lastSavedFolderName })}</span>
                                         </button>
                                     )}
                                 </div>
@@ -524,7 +559,7 @@ export function SetupDialog({
                             {zipProgress && zipProgress.mode === 'import' && (
                                 <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg px-4 py-3 flex flex-col gap-2">
                                     <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-medium text-[#e4e4e7]">ZIP-Show wird lokal entpackt …</span>
+                                        <span className="font-medium text-[#e4e4e7]">{m.media.zipImportProgress}</span>
                                         <span className="text-[#a1a1aa] tabular-nums">
                                             {zipProgress.done} / {zipProgress.total}
                                         </span>
@@ -541,7 +576,7 @@ export function SetupDialog({
                             )}
 
                             <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                <span>Nummerierungs-Präfixe automatisch entfernen (z. B. „01_“, „02-“)</span>
+                                <span>{m.media.stripPrefix}</span>
                                 <input
                                     type="checkbox"
                                     checked={settings.stripPrefix}
@@ -571,7 +606,7 @@ export function SetupDialog({
                                                 } ${isDragTarget ? 'bg-[#f97316]/12 border-t-2 border-t-[#f97316]' : ''}`}
                                             >
                                                 <span
-                                                    title="Zum Umsortieren ziehen"
+                                                    title={m.media.dragReorderTitle}
                                                     aria-hidden="true"
                                                     className="text-[#6f6f78] hover:text-[#d4d4dc] cursor-grab active:cursor-grabbing p-1"
                                                 >
@@ -582,20 +617,20 @@ export function SetupDialog({
                                                     type="checkbox"
                                                     checked={theme.enabled}
                                                     onChange={(e) => onToggleThemeEnabled(theme.id, e.target.checked)}
-                                                    aria-label={`Thema ${theme.customTitle} aktivieren`}
+                                                    aria-label={fmt(m.media.enableThemeAria, { name: theme.customTitle })}
                                                     className="w-[17px] h-[17px] accent-[#f97316] cursor-pointer"
                                                 />
 
                                                 <input
                                                     type="text"
                                                     value={theme.customTitle}
-                                                    title={`Originalordner: ${theme.rawName}`}
+                                                    title={fmt(m.media.originalFolderTitle, { name: theme.rawName })}
                                                     onChange={(e) => onRenameTheme(theme.id, e.target.value)}
                                                     className="w-full min-w-0 bg-transparent hover:bg-[#0f0f12] focus:bg-[#0f0f12] border border-transparent focus:border-[#f97316] rounded-md px-2 py-1 text-sm text-[#f4f4f5] transition-colors"
                                                 />
 
                                                 <span className="text-xs text-[#8e8e98] tabular-nums whitespace-nowrap pr-1">
-                                                    {formatMediaCount(pCount, vCount)}
+                                                    {formatMediaCountForLang(pCount, vCount, lang)}
                                                 </span>
 
                                                 <div className="flex items-center gap-0.5 shrink-0">
@@ -603,11 +638,11 @@ export function SetupDialog({
                                                         type="button"
                                                         disabled={!theme.enabled || pCount + vCount === 0}
                                                         onClick={() => onOpenOverview(theme.id)}
-                                                        aria-label={`Bilder in ${theme.customTitle} sortieren`}
+                                                        aria-label={fmt(m.media.sortChapterAria, { name: theme.customTitle })}
                                                         title={
                                                             theme.enabled
-                                                                ? 'Bilder dieses Kapitels in der Übersicht sortieren'
-                                                                : 'Kapitel ist deaktiviert'
+                                                                ? m.media.sortChapterTitle
+                                                                : m.media.chapterDisabledTitle
                                                         }
                                                         className="w-7 h-7 rounded inline-flex items-center justify-center text-[#8e8e98] hover:text-[#fb923c] hover:bg-[#f97316]/12 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer mr-0.5"
                                                     >
@@ -617,8 +652,8 @@ export function SetupDialog({
                                                         type="button"
                                                         disabled={idx === 0}
                                                         onClick={() => onMoveTheme(idx, idx - 1)}
-                                                        aria-label={`Thema ${theme.customTitle} nach oben`}
-                                                        title="Nach oben"
+                                                        aria-label={fmt(m.media.moveUpAria, { name: theme.customTitle })}
+                                                        title={m.media.moveUpTitle}
                                                         className="w-7 h-7 rounded inline-flex items-center justify-center text-[#8e8e98] hover:text-white hover:bg-white/10 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
                                                     >
                                                         <ArrowUp size={15} weight="duotone" />
@@ -627,8 +662,8 @@ export function SetupDialog({
                                                         type="button"
                                                         disabled={idx === themes.length - 1}
                                                         onClick={() => onMoveTheme(idx, idx + 1)}
-                                                        aria-label={`Thema ${theme.customTitle} nach unten`}
-                                                        title="Nach unten"
+                                                        aria-label={fmt(m.media.moveDownAria, { name: theme.customTitle })}
+                                                        title={m.media.moveDownTitle}
                                                         className="w-7 h-7 rounded inline-flex items-center justify-center text-[#8e8e98] hover:text-white hover:bg-white/10 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
                                                     >
                                                         <ArrowDown size={15} weight="duotone" />
@@ -640,7 +675,7 @@ export function SetupDialog({
                                 </div>
                             ) : (
                                 <p className="text-sm text-[#7c7c86] py-2">
-                                    Noch keine Medien geladen. Ziehe oben einen Hauptordner oder eine ZIP-Show hinein. Alle Details zur Ordnerstruktur findest du im Tab „Anleitung“.
+                                    {m.media.emptyHint}
                                 </p>
                             )}
 
@@ -648,14 +683,14 @@ export function SetupDialog({
                                 <div className="pt-3 border-t border-[#2a2a30] flex flex-col gap-2">
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="text-xs font-semibold text-[#d4d4dc] tabular-nums">
-                                            Ausgeblendete Medien ({hiddenMediaEntries.length})
+                                            {fmt(m.media.hiddenTitle, { count: hiddenMediaEntries.length })}
                                         </span>
                                         <button
                                             type="button"
                                             onClick={onUnhideAllMedia}
                                             className="text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors cursor-pointer"
                                         >
-                                            Alle wieder einblenden
+                                            {m.media.unhideAll}
                                         </button>
                                     </div>
                                     <div className="divide-y divide-[#2a2a30] bg-[#0f0f12] border border-[#2a2a30] rounded-lg max-h-32 overflow-y-auto setup-scroll">
@@ -673,7 +708,7 @@ export function SetupDialog({
                                                     onClick={() => onUnhideMediaKey(entry.key)}
                                                     className="text-[#fb923c] hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
                                                 >
-                                                    Einblenden
+                                                    {m.media.unhideOne}
                                                 </button>
                                             </div>
                                         ))}
@@ -686,10 +721,14 @@ export function SetupDialog({
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <div className="min-w-0">
                                     <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                        Speichern &amp; Teilen
+                                        {m.media.shareTitle}
                                     </h3>
                                     <p className="text-xs text-[#8e8e98] mt-0.5 leading-relaxed">
-                                        Ganze Show verlustfrei als ZIP-Paket weitergeben (inkl. Musik, ausgeblendeter Medien &amp; <span className="font-mono text-[#c4c4cc]">snapshow.json</span>) oder nur die <span className="font-mono text-[#c4c4cc]">snapshow.json</span> speichern &amp; laden.
+                                        {m.media.shareDescPart1}
+                                        <span className="font-mono text-[#c4c4cc]">snapshow.json</span>
+                                        {m.media.shareDescPart2}
+                                        <span className="font-mono text-[#c4c4cc]">snapshow.json</span>
+                                        {m.media.shareDescPart3}
                                     </p>
                                 </div>
                                 <input
@@ -708,11 +747,11 @@ export function SetupDialog({
                                         type="button"
                                         disabled={totalMedia === 0 || zipProgress !== null}
                                         onClick={onExportZip}
-                                        title="Alle geladenen Fotos, Videos (auch ausgeblendete), Musik und snapshow.json verlustfrei als .zip packen"
+                                        title={m.media.exportZipTitle}
                                         className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#f97316]/50 text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <FileArchive size={16} weight="duotone" className="text-[#f97316]" />
-                                        Als ZIP exportieren
+                                        {m.media.exportZip}
                                     </button>
                                     <button
                                         type="button"
@@ -720,23 +759,23 @@ export function SetupDialog({
                                         onClick={() => onExportFolderConfig(themes.length > 0)}
                                         title={
                                             hasWritableFolder
-                                                ? 'snapshow.json direkt im Ordner speichern'
-                                                : 'snapshow.json herunterladen, um sie in deinen Ordner zu legen'
+                                                ? m.media.saveSettingsDirectTitle
+                                                : m.media.downloadSettingsTitle
                                         }
                                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <FloppyDisk size={15} weight="duotone" className="text-[#f97316]" />
-                                        Einstellungen speichern
+                                        {m.media.saveSettings}
                                     </button>
                                     <button
                                         type="button"
                                         disabled={zipProgress !== null}
                                         onClick={() => configInputRef.current?.click()}
-                                        title="Eine vorhandene snapshow.json laden und auf den aktuellen Ordner anwenden"
+                                        title={m.media.loadSettingsTitle}
                                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                         <UploadSimple size={15} weight="duotone" />
-                                        Einstellungen laden
+                                        {m.media.loadSettings}
                                     </button>
                                 </div>
                             </div>
@@ -745,7 +784,7 @@ export function SetupDialog({
                                 <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg px-4 py-3 flex flex-col gap-2">
                                     <div className="flex items-center justify-between gap-2 text-xs">
                                         <span className="font-medium text-[#e4e4e7]">
-                                            ZIP-Paket wird verlustfrei erstellt …
+                                            {m.media.zipExportProgress}
                                         </span>
                                         <span className="text-[#a1a1aa] tabular-nums">
                                             {zipProgress.done} / {zipProgress.total}
@@ -765,15 +804,15 @@ export function SetupDialog({
                         </div>
                     )}
 
-                    {/* TAB 2: FOLIEN */}
+                    {/* TAB 2: SLIDES */}
                     {activeTab === 'slides' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
                             {/* Left column: Intro & Chapter title cards */}
                             <div className="flex flex-col gap-5">
                                 <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
-                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Intro-Folie (Start)</h3>
+                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">{m.slides.introTitle}</h3>
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Intro-Folie vor dem ersten Thema anzeigen</span>
+                                        <span>{m.slides.introToggle}</span>
                                         <input
                                             type="checkbox"
                                             checked={settings.introEnabled}
@@ -783,26 +822,26 @@ export function SetupDialog({
                                     </label>
                                     <div className="flex flex-col gap-1.5">
                                         <label htmlFor="opt-intro-title" className="text-xs font-medium text-[#a1a1aa]">
-                                            Haupttitel
+                                            {m.slides.mainTitleLabel}
                                         </label>
                                         <input
                                             id="opt-intro-title"
                                             type="text"
                                             value={settings.introTitle}
-                                            placeholder="z. B. Sommerurlaub 2026"
+                                            placeholder={m.slides.mainTitlePlaceholder}
                                             onChange={(e) => onUpdateSettings({ introTitle: e.target.value })}
                                             className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
                                         />
                                     </div>
                                     <div className="flex flex-col gap-1.5">
                                         <label htmlFor="opt-intro-subtitle" className="text-xs font-medium text-[#a1a1aa]">
-                                            Untertitel (optional)
+                                            {m.slides.subtitleLabel}
                                         </label>
                                         <input
                                             id="opt-intro-subtitle"
                                             type="text"
                                             value={settings.introSubtitle}
-                                            placeholder="z. B. Unsere schönsten Momente"
+                                            placeholder={m.slides.introSubtitlePlaceholder}
                                             onChange={(e) => onUpdateSettings({ introSubtitle: e.target.value })}
                                             className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
                                         />
@@ -810,10 +849,10 @@ export function SetupDialog({
                                     <div className="flex flex-col gap-1.5">
                                         <div className="flex items-center justify-between text-xs">
                                             <label htmlFor="opt-intro-duration" className="font-medium text-[#a1a1aa]">
-                                                Anzeigedauer Intro
+                                                {m.slides.introDurationLabel}
                                             </label>
                                             <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {formatSeconds(settings.introDuration)}
+                                                {formatSecondsForLang(settings.introDuration, lang)}
                                             </span>
                                         </div>
                                         <input
@@ -832,9 +871,9 @@ export function SetupDialog({
                                 </section>
 
                                 <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
-                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Kapitel-Titelfolien</h3>
+                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">{m.slides.chapterTitle}</h3>
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Trennfolie vor jedem Thema anzeigen</span>
+                                        <span>{m.slides.chapterToggle}</span>
                                         <input
                                             type="checkbox"
                                             checked={settings.titleEnabled}
@@ -845,10 +884,10 @@ export function SetupDialog({
                                     <div className="flex flex-col gap-1.5">
                                         <div className="flex items-center justify-between text-xs">
                                             <label htmlFor="opt-title-duration" className="font-medium text-[#a1a1aa]">
-                                                Anzeigedauer Titelfolie
+                                                {m.slides.chapterDurationLabel}
                                             </label>
                                             <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                                {formatSeconds(settings.titleDuration)}
+                                                {formatSecondsForLang(settings.titleDuration, lang)}
                                             </span>
                                         </div>
                                         <input
@@ -865,7 +904,7 @@ export function SetupDialog({
                                         />
                                     </div>
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Foto- &amp; Video-Zähler anzeigen</span>
+                                        <span>{m.slides.chapterCountToggle}</span>
                                         <input
                                             type="checkbox"
                                             checked={settings.titleCount}
@@ -878,9 +917,9 @@ export function SetupDialog({
 
                             {/* Right column: Outro & Flow */}
                             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
-                                <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Outro-Folie &amp; Ablauf</h3>
+                                <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">{m.slides.outroSectionTitle}</h3>
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                    <span>Abschlussfolie am Ende anzeigen</span>
+                                    <span>{m.slides.outroToggle}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.outroEnabled}
@@ -890,26 +929,26 @@ export function SetupDialog({
                                 </label>
                                 <div className="flex flex-col gap-1.5">
                                     <label htmlFor="opt-outro-title" className="text-xs font-medium text-[#a1a1aa]">
-                                        Titel Ende
+                                        {m.slides.outroTitleLabel}
                                     </label>
                                     <input
                                         id="opt-outro-title"
                                         type="text"
                                         value={settings.outroTitle}
-                                        placeholder="z. B. Vielen Dank!"
+                                        placeholder={m.slides.outroTitlePlaceholder}
                                         onChange={(e) => onUpdateSettings({ outroTitle: e.target.value })}
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
                                     />
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <label htmlFor="opt-outro-subtitle" className="text-xs font-medium text-[#a1a1aa]">
-                                        Untertitel (optional)
+                                        {m.slides.subtitleLabel}
                                     </label>
                                     <input
                                         id="opt-outro-subtitle"
                                         type="text"
                                         value={settings.outroSubtitle}
-                                        placeholder="z. B. Schön, dass ihr dabei wart"
+                                        placeholder={m.slides.outroSubtitlePlaceholder}
                                         onChange={(e) => onUpdateSettings({ outroSubtitle: e.target.value })}
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
                                     />
@@ -917,10 +956,10 @@ export function SetupDialog({
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-outro-duration" className="font-medium text-[#a1a1aa]">
-                                            Anzeigedauer Outro
+                                            {m.slides.outroDurationLabel}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {formatSeconds(settings.outroDuration)}
+                                            {formatSecondsForLang(settings.outroDuration, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -937,7 +976,7 @@ export function SetupDialog({
                                     />
                                 </div>
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7] pt-2 border-t border-[#2a2a30]">
-                                    <span>Präsentation endlos wiederholen</span>
+                                    <span>{m.slides.loopToggle}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.showLoop}
@@ -947,7 +986,7 @@ export function SetupDialog({
                                 </label>
                                 {!settings.showLoop && (
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Sanft ausblenden am Ende (Bild &amp; Musik)</span>
+                                        <span>{m.slides.fadeOutToggle}</span>
                                         <input
                                             type="checkbox"
                                             checked={settings.fadeOutOnEnd}
@@ -959,7 +998,7 @@ export function SetupDialog({
                                     </label>
                                 )}
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                    <span>Einlass-Modus (Startbild pausiert mit Musik)</span>
+                                    <span>{m.slides.standbyToggle}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.standbyMode}
@@ -969,7 +1008,7 @@ export function SetupDialog({
                                 </label>
                                 <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
                                     <label htmlFor="opt-media-sort" className="text-xs font-medium text-[#a1a1aa]">
-                                        Sortierung innerhalb der Kapitel
+                                        {m.slides.sortLabel}
                                     </label>
                                     <select
                                         id="opt-media-sort"
@@ -979,13 +1018,13 @@ export function SetupDialog({
                                         }
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <option value="name">Dateiname (natürlich, 1, 2, 10)</option>
-                                        <option value="date">Aufnahmedatum (EXIF, sonst Datei)</option>
+                                        <option value="name">{m.slides.sortName}</option>
+                                        <option value="date">{m.slides.sortDate}</option>
                                     </select>
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <label htmlFor="opt-slide-shuffle" className="text-xs font-medium text-[#a1a1aa]">
-                                        Zufallswiedergabe für Folien
+                                        {m.slides.shuffleLabel}
                                     </label>
                                     <div className="flex items-center gap-2">
                                         <select
@@ -996,16 +1035,16 @@ export function SetupDialog({
                                             }
                                             className="flex-1 min-w-0 bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                         >
-                                            <option value="off">Aus (normale Reihenfolge)</option>
-                                            <option value="theme">Innerhalb jedes Kapitels mischen</option>
-                                            <option value="all">Alle Medien komplett mischen</option>
+                                            <option value="off">{m.slides.shuffleOff}</option>
+                                            <option value="theme">{m.slides.shuffleTheme}</option>
+                                            <option value="all">{m.slides.shuffleAll}</option>
                                         </select>
                                         {settings.slideShuffle !== 'off' && (
                                             <button
                                                 type="button"
                                                 onClick={onReshuffleSlides}
-                                                title="Reihenfolge neu mischen"
-                                                aria-label="Reihenfolge neu mischen"
+                                                title={m.slides.reshuffleTitle}
+                                                aria-label={m.slides.reshuffleTitle}
                                                 className="h-[38px] px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-[#e4e4e7] inline-flex items-center justify-center shrink-0 cursor-pointer"
                                             >
                                                 <Shuffle size={16} weight="duotone" className="text-[#f97316]" />
@@ -1034,15 +1073,15 @@ export function SetupDialog({
 
                             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
                                 <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                    Übergänge &amp; Darstellung
+                                    {m.design.transitionsTitle}
                                 </h3>
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-slide-duration" className="font-medium text-[#a1a1aa]">
-                                            Anzeigedauer pro Bild
+                                            {m.design.slideDuration}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {formatSeconds(settings.slideDuration)}
+                                            {formatSecondsForLang(settings.slideDuration, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -1061,10 +1100,10 @@ export function SetupDialog({
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-trans-duration" className="font-medium text-[#a1a1aa]">
-                                            Übergangsdauer
+                                            {m.design.transDuration}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {formatSeconds(settings.transDuration)}
+                                            {formatSecondsForLang(settings.transDuration, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -1082,7 +1121,7 @@ export function SetupDialog({
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <label htmlFor="opt-trans-style" className="text-xs font-medium text-[#a1a1aa]">
-                                        Übergangs-Stil
+                                        {m.design.transStyle}
                                     </label>
                                     <select
                                         id="opt-trans-style"
@@ -1092,15 +1131,15 @@ export function SetupDialog({
                                         }
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <option value="crossfade">Sanftes Überblenden (Crossfade)</option>
-                                        <option value="zoom">Zoom-Fade</option>
-                                        <option value="slide">Seitliches Einschieben (Slide)</option>
-                                        <option value="cut">Harter Schnitt</option>
+                                        <option value="crossfade">{m.design.transCrossfade}</option>
+                                        <option value="zoom">{m.design.transZoom}</option>
+                                        <option value="slide">{m.design.transSlide}</option>
+                                        <option value="cut">{m.design.transCut}</option>
                                     </select>
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <label htmlFor="opt-portrait-mode" className="text-xs font-medium text-[#a1a1aa]">
-                                        Hochkant-Darstellung
+                                        {m.design.portraitMode}
                                     </label>
                                     <select
                                         id="opt-portrait-mode"
@@ -1110,13 +1149,13 @@ export function SetupDialog({
                                         }
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <option value="blur">Weichgezeichnetes eigenes Bild im Hintergrund</option>
-                                        <option value="black">Schwarzer Rand</option>
+                                        <option value="blur">{m.design.portraitBlur}</option>
+                                        <option value="black">{m.design.portraitBlack}</option>
                                     </select>
                                 </div>
                                 <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
                                     <label htmlFor="opt-caption-mode" className="text-xs font-medium text-[#a1a1aa]">
-                                        Dateinamen / Untertitel einblenden
+                                        {m.design.captionMode}
                                     </label>
                                     <select
                                         id="opt-caption-mode"
@@ -1126,14 +1165,14 @@ export function SetupDialog({
                                         }
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <option value="off">Aus (ruhige Leinwand)</option>
-                                        <option value="filename">Nur Dateiname unten links</option>
-                                        <option value="chapter_filename">Kapitel &amp; Dateiname unten links</option>
+                                        <option value="off">{m.design.captionOff}</option>
+                                        <option value="filename">{m.design.captionFilename}</option>
+                                        <option value="chapter_filename">{m.design.captionChapterFilename}</option>
                                     </select>
                                 </div>
                                 {settings.captionMode !== 'off' && (
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Nummern-Präfix aus Dateinamen entfernen</span>
+                                        <span>{m.design.captionStripPrefix}</span>
                                         <input
                                             type="checkbox"
                                             checked={settings.captionStripPrefix}
@@ -1145,7 +1184,7 @@ export function SetupDialog({
                                     </label>
                                 )}
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                    <span>EXIF-Aufnahmedatum einblenden (JPEG)</span>
+                                    <span>{m.design.showExifDate}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.showExifDate}
@@ -1154,7 +1193,7 @@ export function SetupDialog({
                                     />
                                 </label>
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                    <span>Ken-Burns-Effekt (ruhiges Zoomen)</span>
+                                    <span>{m.design.kenBurns}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.kenBurns}
@@ -1166,23 +1205,23 @@ export function SetupDialog({
                         </div>
                     )}
 
-                    {/* TAB 3: TON & VIDEO */}
+                    {/* TAB 4: AUDIO */}
                     {activeTab === 'audio' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
                             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                                 <div className="flex items-center justify-between gap-2">
-                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">Musik &amp; Audio</h3>
+                                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">{m.audio.sectionTitle}</h3>
                                     <span className="text-xs text-[#a1a1aa] tabular-nums">
-                                        {audioFiles.length} Titel
+                                        {formatTrackCountForLang(audioFiles.length, lang)}
                                     </span>
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-volume" className="font-medium text-[#a1a1aa]">
-                                            Lautstärke
+                                            {m.audio.volume}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {settings.volume} %
+                                            {formatPercentForLang(settings.volume, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -1199,7 +1238,7 @@ export function SetupDialog({
                                     />
                                 </div>
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                    <span>Zufallswiedergabe (Shuffle)</span>
+                                    <span>{m.audio.shuffle}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.audioShuffle}
@@ -1208,7 +1247,7 @@ export function SetupDialog({
                                     />
                                 </label>
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                    <span>Playlist wiederholen (Loop)</span>
+                                    <span>{m.audio.loop}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.audioLoop}
@@ -1217,7 +1256,7 @@ export function SetupDialog({
                                     />
                                 </label>
                                 <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                    <span>Sanftes Ein- / Ausblenden (Fade)</span>
+                                    <span>{m.audio.fade}</span>
                                     <input
                                         type="checkbox"
                                         checked={settings.audioFade}
@@ -1226,22 +1265,22 @@ export function SetupDialog({
                                     />
                                 </label>
                                 <p className="text-xs text-[#8e8e98] pt-2 border-t border-[#2a2a30] leading-relaxed">
-                                    Lege Audiodateien direkt in den Hauptordner oder in einen Unterordner namens „musik“, „music“ oder „audio“.
+                                    {m.audio.folderHint}
                                 </p>
                             </section>
 
                             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                                 <div className="flex items-center justify-between gap-2">
                                     <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                        Video-Wiedergabe &amp; Audio-Ducking
+                                        {m.audio.videoSectionTitle}
                                     </h3>
                                     <span className="text-xs text-[#a1a1aa] tabular-nums">
-                                        {totalVideos} {totalVideos === 1 ? 'Video' : 'Videos'}
+                                        {fmt(totalVideos === 1 ? m.formats.videoOne : m.formats.videoMany, { count: totalVideos })}
                                     </span>
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <label htmlFor="opt-video-audio-mode" className="text-xs font-medium text-[#a1a1aa]">
-                                        Ton bei Videos
+                                        {m.audio.videoAudioMode}
                                     </label>
                                     <select
                                         id="opt-video-audio-mode"
@@ -1251,9 +1290,9 @@ export function SetupDialog({
                                         }
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <option value="duck">Originalton (Musik sanft leiser / Ducking)</option>
-                                        <option value="pause">Originalton (Musik pausieren)</option>
-                                        <option value="mute">Stumm abspielen (Musik läuft weiter)</option>
+                                        <option value="duck">{m.audio.videoDuck}</option>
+                                        <option value="pause">{m.audio.videoPause}</option>
+                                        <option value="mute">{m.audio.videoMute}</option>
                                     </select>
                                 </div>
                                 <div className="flex flex-col gap-1.5">
@@ -1261,7 +1300,7 @@ export function SetupDialog({
                                         htmlFor="opt-video-max-duration"
                                         className="text-xs font-medium text-[#a1a1aa]"
                                     >
-                                        Maximale Abspieldauer pro Video
+                                        {m.audio.videoMaxDuration}
                                     </label>
                                     <select
                                         id="opt-video-max-duration"
@@ -1273,20 +1312,20 @@ export function SetupDialog({
                                         }
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <option value="0">Komplett abspielen</option>
-                                        <option value="10">Maximal 10 Sekunden</option>
-                                        <option value="15">Maximal 15 Sekunden</option>
-                                        <option value="30">Maximal 30 Sekunden</option>
-                                        <option value="60">Maximal 60 Sekunden</option>
+                                        <option value="0">{m.audio.videoMaxFull}</option>
+                                        <option value="10">{m.audio.videoMax10}</option>
+                                        <option value="15">{m.audio.videoMax15}</option>
+                                        <option value="30">{m.audio.videoMax30}</option>
+                                        <option value="60">{m.audio.videoMax60}</option>
                                     </select>
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-duck-level" className="font-medium text-[#a1a1aa]">
-                                            Musik-Pegel bei Ducking
+                                            {m.audio.duckLevel}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {settings.duckLevel} %
+                                            {formatPercentForLang(settings.duckLevel, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -1306,16 +1345,16 @@ export function SetupDialog({
                         </div>
                     )}
 
-                    {/* TAB 5: STEUERUNG */}
+                    {/* TAB 5: CONTROLS */}
                     {activeTab === 'control' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
                             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                                 <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                    Bedienung &amp; Komfort
+                                    {m.control.sectionTitle}
                                 </h3>
                                 <div className="flex flex-col gap-3.5">
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Bildschirm wach halten (kein Standby)</span>
+                                        <span>{m.control.wakeLock}</span>
                                         <input
                                             type="checkbox"
                                             checked={settings.wakeLockEnabled}
@@ -1326,7 +1365,7 @@ export function SetupDialog({
                                         />
                                     </label>
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
-                                        <span>Klick links / rechts auf Bühne blättert</span>
+                                        <span>{m.control.stageClickNav}</span>
                                         <input
                                             type="checkbox"
                                             checked={settings.stageClickNav}
@@ -1338,8 +1377,9 @@ export function SetupDialog({
                                     </label>
                                     <label className="flex items-center justify-between gap-3 cursor-pointer text-sm text-[#e4e4e7]">
                                         <span>
-                                            Auto-Save für <span className="font-mono text-xs text-[#c4c4cc]">snapshow.json</span>{' '}
-                                            <span className="text-xs text-[#8e8e98]">(bei Schreibzugriff)</span>
+                                            {m.control.autoSave}
+                                            <span className="font-mono text-xs text-[#c4c4cc]">snapshow.json</span>{' '}
+                                            <span className="text-xs text-[#8e8e98]">{m.control.autoSaveHint}</span>
                                         </span>
                                         <input
                                             type="checkbox"
@@ -1353,7 +1393,7 @@ export function SetupDialog({
                                 </div>
                                 <div className="flex flex-col gap-1.5 pt-2 border-t border-[#2a2a30]">
                                     <label htmlFor="opt-presenter-mode" className="text-xs font-medium text-[#a1a1aa]">
-                                        Bild↑ / Bild↓ Tasten (Funk-Presenter)
+                                        {m.control.presenterMode}
                                     </label>
                                     <select
                                         id="opt-presenter-mode"
@@ -1363,8 +1403,8 @@ export function SetupDialog({
                                         }
                                         className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer"
                                     >
-                                        <option value="slide">Nächstes / vorheriges Medium (Presenter-Standard)</option>
-                                        <option value="theme">Nächstes / vorheriges Kapitel</option>
+                                        <option value="slide">{m.control.presenterSlide}</option>
+                                        <option value="theme">{m.control.presenterTheme}</option>
                                     </select>
                                 </div>
                             </section>
@@ -1372,7 +1412,7 @@ export function SetupDialog({
                             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
                                 <div className="flex items-center justify-between gap-2">
                                     <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
-                                        Beamer-Feintuning
+                                        {m.control.tuningTitle}
                                     </h3>
                                     {hasBeamerTuningChanged && (
                                         <button
@@ -1386,17 +1426,17 @@ export function SetupDialog({
                                             }
                                             className="text-xs font-medium text-[#fb923c] hover:text-[#fdba74] transition-colors cursor-pointer"
                                         >
-                                            Zurücksetzen
+                                            {m.common.reset}
                                         </button>
                                     )}
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-safe-area" className="font-medium text-[#a1a1aa]">
-                                            Randabstand (Overscan-Schutz)
+                                            {m.control.safeArea}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {settings.safeAreaPct} %
+                                            {formatPercentForLang(settings.safeAreaPct, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -1415,10 +1455,10 @@ export function SetupDialog({
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-brightness" className="font-medium text-[#a1a1aa]">
-                                            Helligkeit
+                                            {m.control.brightness}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {settings.brightnessPct} %
+                                            {formatPercentForLang(settings.brightnessPct, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -1437,10 +1477,10 @@ export function SetupDialog({
                                 <div className="flex flex-col gap-1.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <label htmlFor="opt-contrast" className="font-medium text-[#a1a1aa]">
-                                            Kontrast
+                                            {m.control.contrast}
                                         </label>
                                         <span className="font-semibold text-[#f4f4f5] tabular-nums">
-                                            {settings.contrastPct} %
+                                            {formatPercentForLang(settings.contrastPct, lang)}
                                         </span>
                                     </div>
                                     <input
@@ -1462,13 +1502,13 @@ export function SetupDialog({
                                     className="mt-1 h-9 px-3 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] hover:border-[#3c3c46] text-xs font-medium text-[#e4e4e7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                                 >
                                     <FrameCorners size={16} weight="duotone" className="text-[#f97316]" />
-                                    <span>Beamer-Testbild anzeigen</span>
+                                    <span>{m.control.testPatternButton}</span>
                                 </button>
                             </section>
                         </div>
                     )}
 
-                    {/* TAB 6: ANLEITUNG */}
+                    {/* TAB 6: HELP */}
                     {activeTab === 'help' && <HelpTabContent />}
                 </div>
 
@@ -1477,11 +1517,11 @@ export function SetupDialog({
                     <span className="text-sm text-[#a1a1aa] tabular-nums">
                         {activeTotalMedia === 0
                             ? themes.length > 0
-                                ? 'Mindestens ein Thema mit Fotos oder Videos aktivieren.'
-                                : 'Wähle im Tab „Medien“ einen Hauptordner aus.'
-                            : `${activeThemes.length} ${activeThemes.length === 1 ? 'Thema' : 'Themen'} · ${formatMediaCount(activePhotos, activeVideos)}${
+                                ? m.footer.enableOneChapter
+                                : m.footer.selectFolderPrompt
+                            : `${formatTopicCountForLang(activeThemes.length, lang)} · ${formatMediaCountForLang(activePhotos, activeVideos, lang)}${
                                     estimatedDurationSec > 0
-                                        ? ` · ${formatDurationEstimate(estimatedDurationSec)}`
+                                        ? ` · ${formatDurationEstimateForLang(estimatedDurationSec, lang)}`
                                         : ''
                                 }`}
                     </span>
@@ -1495,7 +1535,7 @@ export function SetupDialog({
                                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold bg-[#27272e] hover:bg-[#32323c] border border-[#3c3c46] text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >
                                 <ArrowCounterClockwise size={17} weight="duotone" />
-                                Neu starten
+                                {m.footer.restart}
                             </button>
                         )}
                         <button
@@ -1505,7 +1545,7 @@ export function SetupDialog({
                             className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
                             <Play size={17} weight="duotone" />
-                            {isStarted ? 'Änderungen übernehmen' : 'Präsentation starten'}
+                            {isStarted ? m.footer.apply : m.footer.start}
                         </button>
                     </div>
                 </footer>

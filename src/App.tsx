@@ -12,6 +12,22 @@ import { Stage } from './components/Stage';
 import { TestPatternOverlay } from './components/TestPatternOverlay';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import {
+    DEFAULT_GENERAL_TITLES,
+    DEFAULT_INTRO_SUBTITLES,
+    DEFAULT_INTRO_TITLES,
+    DEFAULT_OUTRO_SUBTITLES,
+    DEFAULT_OUTRO_TITLES,
+    DEFAULT_SELECTED_FILES_LABELS,
+    Lang,
+    formatExifTimestampForLang,
+    formatTopicCountForLang,
+    getDefaultIntroOutro,
+    getMessages,
+    isSelectedFilesLabel,
+    translatePresetName,
+    useI18n,
+} from './i18n';
+import {
     AudioTrack,
     DEFAULT_TITLE_STYLE_COLORS,
     FOLDER_CONFIG_FILENAME,
@@ -66,6 +82,11 @@ import { buildShowZipBlob, readZipToLibrary } from './utils/zipShow';
 const AUTO_HIDE_DELAY_MS = 2800;
 
 export default function App() {
+    const { lang, m, fmt } = useI18n();
+    const langRef = useRef<Lang>(lang);
+    const prevLangRef = useRef<Lang>(lang);
+    langRef.current = lang;
+
     const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
     const [rootFolderName, setRootFolderName] = useState<string>('');
     const [folderConfigStatus, setFolderConfigStatus] = useState<'loaded' | 'saved' | 'error' | null>(null);
@@ -226,11 +247,11 @@ export default function App() {
             parts.push(`${currentMediaPos} / ${mediaCount}`);
         }
         if (remainingSec >= 1) {
-            parts.push(formatRemainingTime(remainingSec));
+            parts.push(formatRemainingTime(remainingSec, lang));
         }
 
         return { pct, label: parts.join(' · ') };
-    }, [sequence, currentIndex, videoDurations, settings.videoMaxDuration, progressPct]);
+    }, [sequence, currentIndex, videoDurations, settings.videoMaxDuration, progressPct, lang]);
 
     // Load last saved directory handle (Chrome/Edge) on mount
     useEffect(() => {
@@ -268,7 +289,7 @@ export default function App() {
             const json = buildFolderConfigJson(
                 settings,
                 overrides,
-                rootFolderName || 'Ordner-Konfiguration',
+                rootFolderName || m.defaults.folderConfigName,
                 hiddenList,
                 mediaRotations,
                 favList,
@@ -299,6 +320,7 @@ export default function App() {
         chapterMediaOrders,
         hasWritableFolder,
         rootFolderName,
+        m.defaults.folderConfigName,
     ]);
 
     // Screen Wake Lock: keep laptop/PC awake during active presentation
@@ -499,7 +521,7 @@ export default function App() {
         };
         const onTouchStart = (e: TouchEvent) => {
             const target = e.target as HTMLElement | null;
-            if (controlsVisibleRef.current && target?.closest('footer[aria-label="Wiedergabesteuerung"]')) {
+            if (controlsVisibleRef.current && target?.closest('footer[data-control-bar="true"]')) {
                 showControlsTemporarily();
             }
         };
@@ -552,7 +574,7 @@ export default function App() {
                         audio.fadeOutToStop(2400);
                     } else {
                         audio.setPlaybackState(false, false, settingsRef.current.videoAudioMode);
-                        showToast('Ende der Präsentation');
+                        showToast(getMessages(langRef.current).toasts.showEnded);
                     }
                     return;
                 }
@@ -625,7 +647,7 @@ export default function App() {
                 audio.fadeOutToStop(2400);
             } else {
                 audio.setPlaybackState(false, false, settingsRef.current.videoAudioMode);
-                showToast('Ende der Präsentation');
+                showToast(getMessages(langRef.current).toasts.showEnded);
             }
             return;
         }
@@ -727,14 +749,14 @@ export default function App() {
                         goToSlide(currentIndexRef.current + 1);
                     }, remaining);
                 }
-                if (feedback) showToast('Wiedergabe');
+                if (feedback) showToast(getMessages(langRef.current).toasts.playing);
             } else {
                 if (slide && !isVideo) {
                     const elapsed = Date.now() - slideStartedAtRef.current;
                     slideRemainingMsRef.current = Math.max(0, slideRemainingMsRef.current - elapsed);
                     clearSlideTimers();
                 }
-                if (feedback) showToast('Pause');
+                if (feedback) showToast(getMessages(langRef.current).toasts.paused);
             }
         },
         [audio, clearSlideTimers, goToSlide, showToast]
@@ -743,7 +765,8 @@ export default function App() {
     const toggleMute = useCallback(() => {
         setIsMuted((prev) => {
             const next = !prev;
-            showToast(next ? 'Ton aus' : 'Ton an');
+            const t = getMessages(langRef.current).toasts;
+            showToast(next ? t.soundOff : t.soundOn);
             return next;
         });
         showControlsTemporarily();
@@ -751,6 +774,7 @@ export default function App() {
 
     const toggleBlackout = useCallback(() => {
         if (!isStartedRef.current) return;
+        const t = getMessages(langRef.current).toasts;
         if (!isBlackoutRef.current) {
             wasPlayingBeforeBlackoutRef.current = isPlayingRef.current;
             setIsBlackout(true);
@@ -758,14 +782,14 @@ export default function App() {
             if (isPlayingRef.current) {
                 setPlayingState(false, false);
             }
-            showToast('Blackout (B zum Beenden)');
+            showToast(t.blackoutOn);
         } else {
             setIsBlackout(false);
             isBlackoutRef.current = false;
             if (wasPlayingBeforeBlackoutRef.current) {
                 setPlayingState(true, false);
             }
-            showToast('Bild wieder aktiv');
+            showToast(t.blackoutOff);
         }
         showControlsTemporarily();
     }, [setPlayingState, showControlsTemporarily, showToast]);
@@ -795,10 +819,11 @@ export default function App() {
             shuffleSeedRef.current,
             mediaTimestampsRef.current,
             new Set(favoriteMediaKeysRef.current),
-            chapterMediaOrdersRef.current
+            chapterMediaOrdersRef.current,
+            langRef.current
         );
         if (!previewSeq.length) {
-            showToast('Keine aktiven Medien zum Sortieren vorhanden');
+            showToast(getMessages(langRef.current).toasts.noMediaToSort);
             return;
         }
         const prevSlide =
@@ -894,9 +919,13 @@ export default function App() {
                 saveSettings(next);
                 return next;
             });
-            showToast(`Titel-Design: ${preset.name}`);
+            showToast(
+                fmt(getMessages(langRef.current).toasts.titleDesign, {
+                    name: translatePresetName(preset.id, preset.name, langRef.current),
+                })
+            );
         },
-        [showToast]
+        [fmt, showToast]
     );
 
     const handleUpdateActiveTitleColors = useCallback(
@@ -936,7 +965,7 @@ export default function App() {
             saveSettings(next);
             return next;
         });
-        showToast('Stil-Farben zurückgesetzt');
+        showToast(getMessages(langRef.current).toasts.colorsReset);
     }, [showToast]);
 
     const handleSelectMediaPreset = useCallback(
@@ -947,9 +976,13 @@ export default function App() {
                 saveSettings(next);
                 return next;
             });
-            showToast(`Medien-Design: ${preset.name}`);
+            showToast(
+                fmt(getMessages(langRef.current).toasts.mediaDesign, {
+                    name: translatePresetName(preset.id, preset.name, langRef.current),
+                })
+            );
         },
-        [showToast]
+        [fmt, showToast]
     );
 
     const applyParsedLibrary = useCallback(
@@ -993,7 +1026,7 @@ export default function App() {
             const totalMedia = parsed.themes.reduce((sum, t) => sum + t.items.length, 0);
 
             const folderTitle =
-                parsed.rootFolderName && parsed.rootFolderName !== 'Ausgewählte Dateien'
+                parsed.rootFolderName && !isSelectedFilesLabel(parsed.rootFolderName)
                     ? cleanFolderTitle(parsed.rootFolderName, settingsRef.current.stripPrefix)
                     : '';
 
@@ -1055,26 +1088,32 @@ export default function App() {
                         });
 
                         setFolderConfigStatus('loaded');
+                        const t = getMessages(langRef.current).toasts;
                         showToast(
                             totalMedia > 0
                                 ? sourceLabel === 'zip'
-                                    ? `ZIP „${parsed.rootFolderName}“ + snapshow.json geladen`
-                                    : `Ordner „${parsed.rootFolderName}“ + snapshow.json geladen`
-                                : 'snapshow.json geladen (keine Medien gefunden)'
+                                    ? fmt(t.zipWithConfigLoaded, { name: parsed.rootFolderName })
+                                    : fmt(t.folderWithConfigLoaded, { name: parsed.rootFolderName })
+                                : t.configLoadedNoMedia
                         );
                     })
                     .catch(() => {
                         if (probeRunIdRef.current !== runId) return;
                         setFolderConfigStatus('error');
-                        showToast('snapshow.json konnte nicht gelesen werden');
+                        showToast(getMessages(langRef.current).toasts.configReadError);
                     });
             } else if (totalMedia === 0) {
-                showToast('Keine unterstützten Bilder oder Videos gefunden');
+                showToast(getMessages(langRef.current).toasts.noSupportedMedia);
             } else {
+                const activeLang = langRef.current;
+                const t = getMessages(activeLang).toasts;
                 showToast(
                     sourceLabel === 'zip'
-                        ? `ZIP „${parsed.rootFolderName}“ geladen (${parsed.themes.length} ${parsed.themes.length === 1 ? 'Kapitel' : 'Kapitel'})`
-                        : `Ordner „${parsed.rootFolderName}“ geladen`
+                        ? fmt(t.zipLoaded, {
+                              name: parsed.rootFolderName,
+                              count: formatTopicCountForLang(parsed.themes.length, activeLang),
+                          })
+                        : fmt(t.folderLoaded, { name: parsed.rootFolderName })
                 );
             }
 
@@ -1109,7 +1148,7 @@ export default function App() {
                         const info = await readExifInfoFromFile(item.file);
                         if (probeRunIdRef.current !== runId) return;
                         if (info) {
-                            batch[item.key] = info.dateStr;
+                            batch[item.key] = formatExifTimestampForLang(info.timestampMs, langRef.current);
                             mediaTimestampsRef.current[item.key] = info.timestampMs;
                             count += 1;
                             if (count % 12 === 0) {
@@ -1124,14 +1163,14 @@ export default function App() {
                 })();
             }
         },
-        [audio, clearSlideTimers, revokeAllBlobs, showToast]
+        [audio, clearSlideTimers, fmt, revokeAllBlobs, showToast]
     );
 
     const handleFolderFilesSelected = useCallback(
         (files: FileList) => {
             directoryHandleRef.current = null;
             setHasWritableFolder(false);
-            const parsed = parseFileList(files, settingsRef.current.stripPrefix);
+            const parsed = parseFileList(files, settingsRef.current.stripPrefix, langRef.current);
             applyParsedLibrary(parsed, 'ordner');
         },
         [applyParsedLibrary]
@@ -1146,16 +1185,18 @@ export default function App() {
                 const parsed = await readZipToLibrary(
                     file,
                     settingsRef.current.stripPrefix,
-                    (progress) => setZipProgress(progress)
+                    (progress) => setZipProgress(progress),
+                    langRef.current
                 );
                 directoryHandleRef.current = null;
                 setHasWritableFolder(false);
                 applyParsedLibrary(parsed, 'zip');
             } catch (err) {
+                const t = getMessages(langRef.current).toasts;
                 if (err instanceof Error && err.message === 'INVALID_ZIP') {
-                    showToast('ZIP-Datei ist ungültig oder beschädigt');
+                    showToast(t.zipInvalid);
                 } else {
-                    showToast('ZIP konnte nicht geladen werden – bei sehr großen Videos Ordner direkt wählen');
+                    showToast(t.zipLoadError);
                 }
             } finally {
                 zipBusyRef.current = false;
@@ -1167,7 +1208,7 @@ export default function App() {
 
     const handleOpenWritableFolder = useCallback(async () => {
         try {
-            const result = await openFolderWithPicker(settingsRef.current.stripPrefix);
+            const result = await openFolderWithPicker(settingsRef.current.stripPrefix, langRef.current);
             if (!result) return;
             directoryHandleRef.current = result.directoryHandle;
             setHasWritableFolder(true);
@@ -1179,10 +1220,11 @@ export default function App() {
             });
             applyParsedLibrary(result.library);
         } catch (err) {
+            const t = getMessages(langRef.current).toasts;
             if (err instanceof DOMException && err.name === 'SecurityError') {
-                showToast('Direktzugriff hier blockiert – nutze „Ordner wählen“ oder die installierte App');
+                showToast(t.writableBlocked);
             } else {
-                showToast('Ordner konnte nicht mit Schreibzugriff geöffnet werden');
+                showToast(t.writableError);
             }
         }
     }, [applyParsedLibrary, showToast]);
@@ -1192,18 +1234,19 @@ export default function App() {
         try {
             const { library, writable } = await readFolderFromHandle(
                 lastSavedFolder.handle,
-                settingsRef.current.stripPrefix
+                settingsRef.current.stripPrefix,
+                langRef.current
             );
             directoryHandleRef.current = lastSavedFolder.handle;
             setHasWritableFolder(writable);
             applyParsedLibrary(library);
             if (!writable) {
                 window.setTimeout(() => {
-                    showToast('Nur Lesezugriff erhalten – klicke bei Bedarf auf „Einstellungen speichern“');
+                    showToast(getMessages(langRef.current).toasts.readOnlyReopen);
                 }, 100);
             }
         } catch {
-            showToast('Ordner konnte nicht erneut geöffnet werden – bitte neu wählen');
+            showToast(getMessages(langRef.current).toasts.reopenError);
         }
     }, [applyParsedLibrary, lastSavedFolder, showToast]);
 
@@ -1243,7 +1286,7 @@ export default function App() {
                     .catch(() => null);
             }
 
-            const parsed = await parseDataTransfer(dataTransfer, settingsRef.current.stripPrefix);
+            const parsed = await parseDataTransfer(dataTransfer, settingsRef.current.stripPrefix, langRef.current);
             const droppedHandle = handlePromise ? await handlePromise : null;
             directoryHandleRef.current = droppedHandle;
             let droppedWritable = false;
@@ -1321,7 +1364,8 @@ export default function App() {
             shuffleSeedRef.current,
             mediaTimestampsRef.current,
             new Set(favoriteMediaKeysRef.current),
-            chapterMediaOrdersRef.current
+            chapterMediaOrdersRef.current,
+            langRef.current
         );
 
         if (!nextSeq.length) {
@@ -1332,7 +1376,7 @@ export default function App() {
             setIsStarted(false);
             setIsPlaying(false);
             setSetupOpen(true);
-            showToast('Alle Medien ausgeblendet');
+            showToast(getMessages(langRef.current).toasts.allMediaHidden);
             return;
         }
 
@@ -1340,8 +1384,9 @@ export default function App() {
         sequenceRef.current = nextSeq;
         const nextIdx = Math.min(idx, nextSeq.length - 1);
         goToSlide(nextIdx, nextSeq, isPlayingRef.current);
-        showToast(`Ausgeblendet: ${active.name || 'Medium'} (in „Medien“ wiederherstellbar)`);
-    }, [audio, clearSlideTimers, goToSlide, showToast, themes]);
+        const msgs = getMessages(langRef.current);
+        showToast(fmt(msgs.toasts.itemHidden, { name: active.name || msgs.defaults.mediaFallback }));
+    }, [audio, clearSlideTimers, fmt, goToSlide, showToast, themes]);
 
     const handleUnhideMediaKey = useCallback((key: string) => {
         setHiddenMediaKeys((prev) => prev.filter((k) => k !== key));
@@ -1349,7 +1394,7 @@ export default function App() {
 
     const handleUnhideAllMedia = useCallback(() => {
         setHiddenMediaKeys([]);
-        showToast('Alle ausgeblendeten Medien wiederhergestellt');
+        showToast(getMessages(langRef.current).toasts.allMediaRestored);
     }, [showToast]);
 
     const rebuildSequencePreservingCurrent = useCallback(
@@ -1368,7 +1413,8 @@ export default function App() {
                 shuffleSeedRef.current,
                 mediaTimestampsRef.current,
                 new Set(nextFavorites),
-                nextOrders
+                nextOrders,
+                langRef.current
             );
             if (!nextSeq.length) return;
             setSequence(nextSeq);
@@ -1402,7 +1448,8 @@ export default function App() {
             if (isStartedRef.current || overviewOpenRef.current) {
                 rebuildSequencePreservingCurrent(nextList, chapterMediaOrdersRef.current);
             }
-            showToast(isFav ? 'Favorit entfernt' : 'Favorit (2× Bilddauer)');
+            const t = getMessages(langRef.current).toasts;
+            showToast(isFav ? t.favoriteRemoved : t.favoriteAdded);
         },
         [rebuildSequencePreservingCurrent, showToast]
     );
@@ -1434,7 +1481,7 @@ export default function App() {
             chapterMediaOrdersRef.current = nextOrders;
             setChapterMediaOrders(nextOrders);
             rebuildSequencePreservingCurrent(favoriteMediaKeysRef.current, nextOrders);
-            showToast('Kapitel-Sortierung zurückgesetzt');
+            showToast(getMessages(langRef.current).toasts.chapterOrderReset);
         },
         [rebuildSequencePreservingCurrent, showToast]
     );
@@ -1443,7 +1490,7 @@ export default function App() {
         const nextSeed = Date.now() & 0x7fffffff;
         setShuffleSeed(nextSeed);
         shuffleSeedRef.current = nextSeed;
-        showToast('Folien-Reihenfolge neu gemischt');
+        showToast(getMessages(langRef.current).toasts.slidesReshuffled);
     }, [showToast]);
 
     const handleRotateMediaKey = useCallback(
@@ -1457,11 +1504,12 @@ export default function App() {
                 } else {
                     next[slideKey] = nextVal;
                 }
-                showToast(nextVal === 0 ? 'Ausrichtung: Normal (0°)' : `Gedreht: ${nextVal}°`);
+                const t = getMessages(langRef.current).toasts;
+                showToast(nextVal === 0 ? t.rotationReset : fmt(t.rotated, { deg: nextVal }));
                 return next;
             });
         },
-        [showToast]
+        [fmt, showToast]
     );
 
     const handleRotateCurrentSlide = useCallback(
@@ -1473,6 +1521,71 @@ export default function App() {
         },
         [handleRotateMediaKey, showControlsTemporarily]
     );
+
+    // Sync untouched defaults, general chapter title, EXIF date format, and active sequence when language changes
+    useEffect(() => {
+        if (prevLangRef.current === lang) return;
+        prevLangRef.current = lang;
+        skipNextAutoSaveRef.current = true;
+
+        const msgs = getMessages(lang);
+        const defaults = getDefaultIntroOutro(lang);
+
+        const prevSettings = settingsRef.current;
+        const settingsPatch: Partial<PlayerSettings> = {};
+        if (DEFAULT_INTRO_TITLES.has(prevSettings.introTitle)) settingsPatch.introTitle = defaults.introTitle;
+        if (DEFAULT_INTRO_SUBTITLES.has(prevSettings.introSubtitle)) settingsPatch.introSubtitle = defaults.introSubtitle;
+        if (DEFAULT_OUTRO_TITLES.has(prevSettings.outroTitle)) settingsPatch.outroTitle = defaults.outroTitle;
+        if (DEFAULT_OUTRO_SUBTITLES.has(prevSettings.outroSubtitle)) settingsPatch.outroSubtitle = defaults.outroSubtitle;
+        if (Object.keys(settingsPatch).length > 0) {
+            const nextSettings = { ...prevSettings, ...settingsPatch };
+            settingsRef.current = nextSettings;
+            setSettings(nextSettings);
+            saveSettings(nextSettings);
+        }
+
+        const prevThemes = themesRef.current;
+        if (prevThemes.length > 0) {
+            let themesChanged = false;
+            const nextThemes = prevThemes.map((t) => {
+                if (t.id === '__Allgemein__') {
+                    const nextRaw = DEFAULT_GENERAL_TITLES.has(t.rawName) ? msgs.defaults.generalChapter : t.rawName;
+                    const nextCustom = DEFAULT_GENERAL_TITLES.has(t.customTitle)
+                        ? msgs.defaults.generalChapter
+                        : t.customTitle;
+                    if (nextRaw !== t.rawName || nextCustom !== t.customTitle) {
+                        themesChanged = true;
+                        return { ...t, rawName: nextRaw, customTitle: nextCustom };
+                    }
+                }
+                return t;
+            });
+            if (themesChanged) {
+                themesRef.current = nextThemes;
+                setThemes(nextThemes);
+            }
+        }
+
+        setRootFolderName((prev) =>
+            DEFAULT_SELECTED_FILES_LABELS.has(prev) ? msgs.defaults.selectedFiles : prev
+        );
+
+        const tsEntries = Object.entries(mediaTimestampsRef.current);
+        if (tsEntries.length > 0) {
+            const reformatted: Record<string, string> = {};
+            for (const [key, ts] of tsEntries) {
+                reformatted[key] = formatExifTimestampForLang(ts, lang);
+            }
+            setMediaDates(reformatted);
+        }
+
+        if (isStartedRef.current || overviewOpenRef.current) {
+            rebuildSequencePreservingCurrent(
+                favoriteMediaKeysRef.current,
+                chapterMediaOrdersRef.current
+            );
+        }
+    }, [lang, rebuildSequencePreservingCurrent]);
 
     const handleStartOrApply = useCallback(
         (mode: 'start' | 'apply' | 'restart') => {
@@ -1490,7 +1603,8 @@ export default function App() {
                 nextSeed,
                 mediaTimestampsRef.current,
                 new Set(favoriteMediaKeysRef.current),
-                chapterMediaOrdersRef.current
+                chapterMediaOrdersRef.current,
+                langRef.current
             );
             if (!newSeq.length) return;
 
@@ -1540,13 +1654,13 @@ export default function App() {
                     } else {
                         clearSlideTimers();
                     }
-                    showToast('Änderungen übernommen');
+                    showToast(getMessages(langRef.current).toasts.changesApplied);
                 } else {
                     goToSlide(preservedIdx, newSeq, isPlayingRef.current);
-                    showToast('Änderungen übernommen');
+                    showToast(getMessages(langRef.current).toasts.changesApplied);
                 }
             } else {
-                // Fresh start or explicit restart (optionally in standby Einlass-Modus)
+                // Fresh start or explicit restart (optionally in standby mode)
                 const enterStandby = settingsRef.current.standbyMode;
                 setShowEnded(false);
                 showEndedRef.current = false;
@@ -1571,7 +1685,7 @@ export default function App() {
         if (zipBusyRef.current) return;
         const totalMedia = themes.reduce((sum, t) => sum + t.items.length, 0);
         if (totalMedia === 0) {
-            showToast('Keine Medien zum Exportieren geladen');
+            showToast(getMessages(langRef.current).toasts.noMediaToExport);
             return;
         }
         zipBusyRef.current = true;
@@ -1596,14 +1710,14 @@ export default function App() {
             a.click();
             document.body.removeChild(a);
             window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-            showToast(`ZIP exportiert · ${result.fileCount} Dateien`);
+            showToast(fmt(getMessages(langRef.current).toasts.zipExported, { count: result.fileCount }));
         } catch {
-            showToast('ZIP-Export fehlgeschlagen – bei sehr großen Videos Ordner direkt nutzen');
+            showToast(getMessages(langRef.current).toasts.zipExportError);
         } finally {
             zipBusyRef.current = false;
             setZipProgress(null);
         }
-    }, [audioFiles, mediaRotations, rootFolderName, showToast, themes]);
+    }, [audioFiles, fmt, mediaRotations, rootFolderName, showToast, themes]);
 
     const handleExportFolderConfig = useCallback(
         async (includeThemes: boolean) => {
@@ -1626,12 +1740,15 @@ export default function App() {
                     : undefined;
             const dirHandle = directoryHandleRef.current;
 
+            const fallbackName = getMessages(langRef.current).defaults.folderConfigName;
+            const t = getMessages(langRef.current).toasts;
+
             if (dirHandle) {
                 try {
                     const json = buildFolderConfigJson(
                         { ...settingsRef.current },
                         overrides,
-                        rootFolderName || 'Ordner-Konfiguration',
+                        rootFolderName || fallbackName,
                         hiddenList,
                         rotations,
                         favList,
@@ -1640,13 +1757,13 @@ export default function App() {
                     await writeConfigToDirectory(dirHandle, FOLDER_CONFIG_FILENAME, json);
                     setHasWritableFolder(true);
                     setFolderConfigStatus('saved');
-                    showToast('snapshow.json direkt im Ordner gespeichert');
+                    showToast(t.configSavedDirect);
                     return;
                 } catch (err) {
                     if (err instanceof Error && err.message === 'PERMISSION_DENIED') {
-                        showToast('Schreibzugriff verweigert – stattdessen heruntergeladen');
+                        showToast(t.configPermissionFallback);
                     } else {
-                        showToast('Direktspeichern fehlgeschlagen – stattdessen heruntergeladen');
+                        showToast(t.configWriteFallback);
                     }
                 }
             }
@@ -1654,19 +1771,20 @@ export default function App() {
             exportFolderConfigToJson(
                 { ...settingsRef.current },
                 overrides,
-                rootFolderName || 'Ordner-Konfiguration',
+                rootFolderName || fallbackName,
                 hiddenList,
                 rotations,
                 favList,
                 orders
             );
-            showToast('snapshow.json heruntergeladen');
+            showToast(t.configDownloaded);
         },
         [mediaRotations, rootFolderName, showToast, themes]
     );
 
     const handleImportFolderConfigFile = useCallback(
         async (file: File) => {
+            const t = getMessages(langRef.current).toasts;
             try {
                 const config = await parseFolderConfigFile(file);
                 skipNextAutoSaveRef.current = true;
@@ -1708,10 +1826,10 @@ export default function App() {
                 }
 
                 setFolderConfigStatus('loaded');
-                showToast('snapshow.json übernommen');
+                showToast(t.configApplied);
             } catch {
                 setFolderConfigStatus('error');
-                showToast('snapshow.json konnte nicht gelesen werden');
+                showToast(t.configReadError);
             }
         },
         [showToast, themes.length]
@@ -1891,7 +2009,7 @@ export default function App() {
                 }}
                 onRestartShow={() => handleStartOrApply('restart')}
                 onToggleFullscreen={toggleFullscreen}
-                onVideoError={() => showToast('Video konnte nicht abgespielt werden')}
+                onVideoError={() => showToast(getMessages(langRef.current).toasts.videoError)}
             />
 
             {/* Subtle status feedback toast */}

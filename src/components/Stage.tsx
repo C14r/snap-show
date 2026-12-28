@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MediaRotation, PlayerSettings, SequenceSlide } from '../types/player';
 import { getActiveTitleColors, getTitleFontConfig, hexToRgba } from '../utils/designPresets';
 import { cleanFilenameTitle, formatMediaCount } from '../utils/mediaLoader';
+import { useI18n } from '../i18n';
 
 interface StageProps {
     slide: SequenceSlide | null;
@@ -60,6 +61,7 @@ export function Stage({
     onToggleFullscreen,
     onVideoError,
 }: StageProps) {
+    const { lang, m } = useI18n();
     const [slotA, setSlotA] = useState<LayerState | null>(null);
     const [slotB, setSlotB] = useState<LayerState | null>(null);
     const [activeSlot, setActiveSlot] = useState<'a' | 'b'>('a');
@@ -300,7 +302,7 @@ export function Stage({
                 isIntro || isOutro
                     ? item.subtitle || ''
                     : settings.titleCount
-                        ? formatMediaCount(item.photoCount ?? 0, item.videoCount ?? 0)
+                        ? formatMediaCount(item.photoCount ?? 0, item.videoCount ?? 0, lang)
                         : '';
 
             return (
@@ -330,7 +332,7 @@ export function Stage({
                                     fontFamily: titleFontConfig.family,
                                 }}
                             >
-                                {isIntro ? 'Präsentation' : 'Ende'}
+                                {isIntro ? m.stage.introEyebrow : m.stage.outroEyebrow}
                             </p>
                         )}
                         <h2
@@ -589,7 +591,7 @@ export function Stage({
                                 <div className={isGallery ? 'overflow-hidden max-w-full max-h-full flex' : 'w-full h-full flex items-center justify-center'}>
                                     <img
                                         src={item.url}
-                                        alt={cleanedFilename || item.name || 'Foto'}
+                                        alt={cleanedFilename || item.name || m.defaults.photoFallback}
                                         referrerPolicy="no-referrer"
                                         style={mediaFilterStyle}
                                         className={
@@ -804,7 +806,7 @@ export function Stage({
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             className={stageClasses}
-            aria-label="Präsentationsbühne"
+            aria-label={m.stage.ariaLabel}
         >
             <div
                 key={slotA ? `a-${slotA.id}` : 'a-empty'}
@@ -835,7 +837,7 @@ export function Stage({
                 }`}
             >
                 <p className="font-display text-2xl md:text-4xl font-semibold text-white/92 tracking-tight">
-                    Ende der Präsentation
+                    {m.stage.showEnded}
                 </p>
                 <button
                     type="button"
@@ -845,11 +847,11 @@ export function Stage({
                     }}
                     className="h-11 px-6 rounded-xl bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] text-sm font-semibold active:scale-95 transition-all cursor-pointer"
                 >
-                    Neu starten
+                    {m.stage.restartButton}
                 </button>
             </div>
 
-            {/* Subtle Einlass-Modus hint until show is started */}
+            {/* Subtle welcome mode hint until show is started */}
             {isStandby && !isBlackout && (
                 <button
                     type="button"
@@ -864,10 +866,17 @@ export function Stage({
                     }`}
                 >
                     <span className="md:hidden">
-                        Einlass-Modus · <strong className="text-white font-semibold">Tippen zum Starten</strong>
+                        {m.stage.standbyMobilePrefix}
+                        <strong className="text-white font-semibold">
+                            {m.stage.standbyMobileAction}
+                        </strong>
                     </span>
                     <span className="hidden md:inline">
-                        Einlass-Modus · <strong className="text-white font-semibold">Leertaste</strong> startet die Präsentation
+                        {m.stage.standbyDesktopPrefix}
+                        <strong className="text-white font-semibold">
+                            {m.stage.standbyDesktopKey}
+                        </strong>
+                        {m.stage.standbyDesktopSuffix}
                     </span>
                 </button>
             )}

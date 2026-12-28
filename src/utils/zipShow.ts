@@ -18,6 +18,7 @@ import {
     parseEntryFiles,
 } from './mediaLoader';
 import { buildFolderConfigJson } from './storage';
+import { Lang, isSelectedFilesLabel } from '../i18n';
 
 const MIME_BY_EXT: Record<string, string> = {
     jpg: 'image/jpeg',
@@ -78,7 +79,7 @@ function sanitizeZipSegment(name: string, fallback = 'SnapShow'): string {
 
 export function getZipDownloadFilename(rootFolderName: string): string {
     const base =
-        rootFolderName && rootFolderName !== 'Ausgewählte Dateien'
+        rootFolderName && !isSelectedFilesLabel(rootFolderName)
             ? sanitizeZipSegment(rootFolderName, 'SnapShow')
             : 'SnapShow';
     return base.toLowerCase().endsWith('.zip') ? base : `${base}.zip`;
@@ -109,7 +110,8 @@ function ensureUniqueZipPath(path: string, used: Set<string>): string {
 export async function readZipToLibrary(
     zipFile: File,
     stripPrefix: boolean,
-    onProgress?: (progress: ZipProgress) => void
+    onProgress?: (progress: ZipProgress) => void,
+    lang: Lang = 'en'
 ): Promise<ParsedMediaLibrary> {
     onProgress?.({ mode: 'import', done: 0, total: 1 });
     await yieldToUi();
@@ -155,7 +157,7 @@ export async function readZipToLibrary(
         }
     }
 
-    return parseEntryFiles(parsedEntries, stripPrefix);
+    return parseEntryFiles(parsedEntries, stripPrefix, lang);
 }
 
 export interface BuildShowZipParams {
@@ -216,7 +218,7 @@ export async function buildShowZipBlob({
     onProgress,
 }: BuildShowZipParams): Promise<BuildShowZipResult> {
     const exportRoot = sanitizeZipSegment(
-        rootFolderName && rootFolderName !== 'Ausgewählte Dateien' ? rootFolderName : 'SnapShow',
+        rootFolderName && !isSelectedFilesLabel(rootFolderName) ? rootFolderName : 'SnapShow',
         'SnapShow'
     );
 
@@ -246,7 +248,7 @@ export async function buildShowZipBlob({
             } else if (theme.id === '__Allgemein__') {
                 candidatePath = `${exportRoot}/${item.name}`;
             } else {
-                candidatePath = `${exportRoot}/${sanitizeZipSegment(theme.rawName, 'Kapitel')}/${item.name}`;
+                candidatePath = `${exportRoot}/${sanitizeZipSegment(theme.rawName, 'Chapter')}/${item.name}`;
             }
             const zipPath = ensureUniqueZipPath(candidatePath, usedPaths);
             mediaJobs.push({ key: item.key, type: item.type, file: item.file, zipPath });

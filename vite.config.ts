@@ -17,7 +17,7 @@ export default defineConfig(() => {
                     id: '/',
                     name: 'SnapShow',
                     short_name: 'SnapShow',
-                    description: 'Lokale Foto- und Video-Präsentationen mit Kapiteln, Übergängen, Musik, Audio-Ducking und Presets für Beamer und TV.',
+                    description: 'Local photo and video slideshows with chapters, transitions, music, audio ducking, and presets for projectors and TVs.',
                     theme_color: '#09090b',
                     background_color: '#09090b',
                     display: 'standalone',
