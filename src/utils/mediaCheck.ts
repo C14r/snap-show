@@ -1,8 +1,11 @@
 export interface MediaCheckInput {
     key: string;
+    type: 'image' | 'video';
     name: string;
     themeTitle: string;
     url: string;
+    sizeBytes?: number;
+    mimeType?: string;
 }
 
 export interface MediaCheckItem {
@@ -24,12 +27,33 @@ export interface MediaCheckBlurryItem extends MediaCheckItem {
     sharpness: number;
 }
 
+export interface MediaCheckLargeFileItem {
+    key: string;
+    name: string;
+    themeTitle: string;
+    type: 'image' | 'video';
+    sizeBytes: number;
+    thresholdBytes: number;
+}
+
+export interface MediaCheckVideoIssueItem {
+    key: string;
+    name: string;
+    themeTitle: string;
+    mimeType: string;
+    reason: 'codec' | 'loadError';
+}
+
 export interface MediaCheckReport {
     checkedCount: number;
+    checkedPhotoCount: number;
+    checkedVideoCount: number;
     skippedCount: number;
     hiddenSkippedCount: number;
     duplicateGroups: MediaCheckDuplicateGroup[];
     blurryItems: MediaCheckBlurryItem[];
+    videoIssues: MediaCheckVideoIssueItem[];
+    largeFiles: MediaCheckLargeFileItem[];
 }
 
 interface AnalyzedEntry extends MediaCheckItem {
@@ -52,6 +76,92 @@ const BLUR_MAX_EDGE = 256;
 const MIN_BLUR_DIMENSION = 200;
 const MIN_FRAME_STDDEV = 10;
 const BLUR_VARIANCE_THRESHOLD = 85;
+export const LARGE_IMAGE_BYTES = 15 * 1024 * 1024;
+export const LARGE_VIDEO_BYTES = 250 * 1024 * 1024;
+const VIDEO_PROBE_TIMEOUT_MS = 4000;
+
+const VIDEO_EXT_MIME: Record<string, string> = {
+    mp4: 'video/mp4',
+    m4v: 'video/mp4',
+    webm: 'video/webm',
+    mov: 'video/quicktime',
+    ogv: 'video/ogg',
+    mkv: 'video/x-matroska',
+    avi: 'video/x-msvideo',
+};
+
+function inferVideoMimeType(name: string, explicitMime?: string): string {
+    const trimmed = explicitMime?.trim();
+    if (trimmed) return trimmed;
+    const dot = name.lastIndexOf('.');
+    if (dot >= 0 && dot < name.length - 1) {
+        const ext = name.slice(dot + 1).toLowerCase();
+        if (VIDEO_EXT_MIME[ext]) return VIDEO_EXT_MIME[ext];
+    }
+    return '';
+}
+
+function probeVideoPlayability(
+    item: MediaCheckInput,
+    isCancelled: () => boolean
+): Promise<'ok' | 'codec' | 'loadError'> {
+    const mimeType = inferVideoMimeType(item.name, item.mimeType);
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+
+    // Container/MIME explicitly unsupported by current browser
+    if (mimeType && video.canPlayType(mimeType) === '') {
+        return Promise.resolve('codec');
+    }
+
+    return new Promise((resolve) => {
+        let settled = false;
+
+        const finish = (result: 'ok' | 'codec' | 'loadError') => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            video.onloadedmetadata = null;
+            video.onerror = null;
+            video.removeAttribute('src');
+            video.load();
+            resolve(result);
+        };
+
+        const timer = window.setTimeout(() => {
+            // Avoid false positives when a large local video takes longer to probe
+            finish('ok');
+        }, VIDEO_PROBE_TIMEOUT_MS);
+
+        if (isCancelled()) {
+            finish('ok');
+            return;
+        }
+
+        video.onloadedmetadata = () => {
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+                finish('ok');
+            } else {
+                // Audio-only or undecodable video stream (e.g. HEVC in Chromium without hardware decoder)
+                finish('codec');
+            }
+        };
+
+        video.onerror = () => {
+            const code = video.error?.code;
+            if (code === 3 || code === 4) {
+                finish('codec');
+            } else {
+                finish('loadError');
+            }
+        };
+
+        video.src = item.url;
+        video.load();
+    });
+}
 
 // Lookup table for fast 8-bit popcount
 const POPCOUNT_8 = new Uint8Array(256);
@@ -331,6 +441,24 @@ export async function runLocalMediaCheck({
     isCancelled,
     onProgress,
 }: RunMediaCheckOptions): Promise<MediaCheckReport | null> {
+    const largeFiles: MediaCheckLargeFileItem[] = [];
+    for (const item of items) {
+        const sizeBytes = item.sizeBytes ?? 0;
+        if (sizeBytes <= 0) continue;
+        const thresholdBytes = item.type === 'video' ? LARGE_VIDEO_BYTES : LARGE_IMAGE_BYTES;
+        if (sizeBytes >= thresholdBytes) {
+            largeFiles.push({
+                key: item.key,
+                name: item.name,
+                themeTitle: item.themeTitle,
+                type: item.type,
+                sizeBytes,
+                thresholdBytes,
+            });
+        }
+    }
+    largeFiles.sort((a, b) => b.sizeBytes - a.sizeBytes);
+
     const hashCanvas = document.createElement('canvas');
     hashCanvas.width = DHASH_W;
     hashCanvas.height = DHASH_H;
@@ -341,17 +469,9 @@ export async function runLocalMediaCheck({
     blurCanvas.height = BLUR_MAX_EDGE;
     const blurCtx = blurCanvas.getContext('2d', { willReadFrequently: true });
 
-    if (!hashCtx || !blurCtx) {
-        return {
-            checkedCount: 0,
-            skippedCount: items.length,
-            hiddenSkippedCount,
-            duplicateGroups: [],
-            blurryItems: [],
-        };
-    }
-
     const analyzed: AnalyzedEntry[] = [];
+    const videoIssues: MediaCheckVideoIssueItem[] = [];
+    let checkedVideoCount = 0;
     let skippedCount = 0;
     const total = items.length;
     let lastProgressAt = 0;
@@ -362,41 +482,63 @@ export async function runLocalMediaCheck({
         if (isCancelled()) return null;
 
         const item = items[i];
-        try {
-            const decoded = await decodeSource(item.url);
-            if (isCancelled()) {
-                decoded?.dispose();
-                return null;
-            }
-            if (!decoded) {
-                skippedCount += 1;
-            } else {
-                try {
-                    const { hashHi, hashLo } = computeDHash(decoded.source, hashCanvas, hashCtx);
-                    const sharpness = computeSharpness(
-                        decoded.source,
-                        decoded.width,
-                        decoded.height,
-                        blurCanvas,
-                        blurCtx
-                    );
-                    analyzed.push({
+        if (item.type === 'video') {
+            const mimeType = inferVideoMimeType(item.name, item.mimeType);
+            try {
+                const probeResult = await probeVideoPlayability(item, isCancelled);
+                if (isCancelled()) return null;
+                checkedVideoCount += 1;
+                if (probeResult !== 'ok') {
+                    videoIssues.push({
                         key: item.key,
                         name: item.name,
                         themeTitle: item.themeTitle,
-                        url: item.url,
-                        width: decoded.width,
-                        height: decoded.height,
-                        hashHi,
-                        hashLo,
-                        sharpness,
+                        mimeType,
+                        reason: probeResult,
                     });
-                } finally {
-                    decoded.dispose();
                 }
+            } catch {
+                skippedCount += 1;
             }
-        } catch {
+        } else if (!hashCtx || !blurCtx) {
             skippedCount += 1;
+        } else {
+            try {
+                const decoded = await decodeSource(item.url);
+                if (isCancelled()) {
+                    decoded?.dispose();
+                    return null;
+                }
+                if (!decoded) {
+                    skippedCount += 1;
+                } else {
+                    try {
+                        const { hashHi, hashLo } = computeDHash(decoded.source, hashCanvas, hashCtx);
+                        const sharpness = computeSharpness(
+                            decoded.source,
+                            decoded.width,
+                            decoded.height,
+                            blurCanvas,
+                            blurCtx
+                        );
+                        analyzed.push({
+                            key: item.key,
+                            name: item.name,
+                            themeTitle: item.themeTitle,
+                            url: item.url,
+                            width: decoded.width,
+                            height: decoded.height,
+                            hashHi,
+                            hashLo,
+                            sharpness,
+                        });
+                    } finally {
+                        decoded.dispose();
+                    }
+                }
+            } catch {
+                skippedCount += 1;
+            }
         }
 
         const done = i + 1;
@@ -430,10 +572,14 @@ export async function runLocalMediaCheck({
         }));
 
     return {
-        checkedCount: analyzed.length,
+        checkedCount: analyzed.length + checkedVideoCount,
+        checkedPhotoCount: analyzed.length,
+        checkedVideoCount,
         skippedCount,
         hiddenSkippedCount,
         duplicateGroups,
         blurryItems,
+        videoIssues,
+        largeFiles,
     };
 }

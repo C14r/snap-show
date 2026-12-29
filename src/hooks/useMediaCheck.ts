@@ -12,7 +12,7 @@ export interface MediaCheckController {
     status: MediaCheckStatus;
     progress: { done: number; total: number };
     report: MediaCheckReport | null;
-    activePhotoCount: number;
+    activeMediaCount: number;
     isStale: boolean;
     start: () => void;
     cancel: () => void;
@@ -33,7 +33,7 @@ export function useMediaCheck({ themes, hiddenKeySet }: UseMediaCheckOptions): M
     const runIdRef = useRef<number>(0);
     const cancelledRef = useRef<boolean>(false);
 
-    const { activePhotos, hiddenPhotoCount, sourceSignature } = useMemo(() => {
+    const { activeItems, hiddenItemCount, sourceSignature } = useMemo(() => {
         const list: MediaCheckInput[] = [];
         let hiddenCount = 0;
 
@@ -41,24 +41,26 @@ export function useMediaCheck({ themes, hiddenKeySet }: UseMediaCheckOptions): M
             if (!theme.enabled) continue;
             const themeTitle = theme.customTitle || theme.rawName;
             for (const item of theme.items) {
-                if (item.type !== 'image') continue;
                 if (hiddenKeySet.has(item.key)) {
                     hiddenCount += 1;
                     continue;
                 }
                 list.push({
                     key: item.key,
+                    type: item.type,
                     name: item.name,
                     themeTitle,
                     url: item.url,
+                    sizeBytes: item.file?.size,
+                    mimeType: item.file?.type,
                 });
             }
         }
 
         return {
-            activePhotos: list,
-            hiddenPhotoCount: hiddenCount,
-            sourceSignature: list.map((p) => p.key).join('\n'),
+            activeItems: list,
+            hiddenItemCount: hiddenCount,
+            sourceSignature: list.map((p) => `${p.type}:${p.key}`).join('\n'),
         };
     }, [themes, hiddenKeySet]);
 
@@ -78,15 +80,15 @@ export function useMediaCheck({ themes, hiddenKeySet }: UseMediaCheckOptions): M
     }, []);
 
     const start = useCallback(() => {
-        if (activePhotos.length === 0) return;
+        if (activeItems.length === 0) return;
 
         const runId = runIdRef.current + 1;
         runIdRef.current = runId;
         cancelledRef.current = false;
 
-        const snapshotItems = activePhotos;
+        const snapshotItems = activeItems;
         const snapshotSignature = sourceSignature;
-        const snapshotHidden = hiddenPhotoCount;
+        const snapshotHidden = hiddenItemCount;
 
         setStatus('running');
         setProgress({ done: 0, total: snapshotItems.length });
@@ -111,7 +113,7 @@ export function useMediaCheck({ themes, hiddenKeySet }: UseMediaCheckOptions): M
                 if (runIdRef.current !== runId) return;
                 setStatus('idle');
             });
-    }, [activePhotos, hiddenPhotoCount, sourceSignature]);
+    }, [activeItems, hiddenItemCount, sourceSignature]);
 
     useEffect(() => {
         return () => {
@@ -126,7 +128,7 @@ export function useMediaCheck({ themes, hiddenKeySet }: UseMediaCheckOptions): M
         status,
         progress,
         report,
-        activePhotoCount: activePhotos.length,
+        activeMediaCount: activeItems.length,
         isStale,
         start,
         cancel,

@@ -21,7 +21,7 @@ Planned and possible future improvements for **SnapShow**.
 - [x] **Presenter View (Second Screen)**: Control window on your laptop (`/?view=presenter`) showing current and next slide previews, clock, remaining time, progress, Play/Pause, Previous/Next, and blackout — synced locally via `BroadcastChannel` while the projector displays only the clean stage.
 - [ ] **Custom Photo Captions**: Optional short captions per photo stored in `snapshow.json` without renaming files.
 - [ ] **Per-Chapter Music**: Optional chapter-specific audio tracks or playlists stored inside individual subfolders with smooth crossfading.
-- [ ] **Pre-Show Media Check**: Compact notice in the *Media* tab if any video codecs cannot play in the current browser or if files are unusually large *(local duplicate & coarse blur check already added)*.
+- [x] **Pre-Show Media Check**: Compact notice in the *Media* tab for exact/similar duplicates, coarse blur, unplayable video codecs in the current browser, and unusually large files.
 
 ## Later / Optional
 

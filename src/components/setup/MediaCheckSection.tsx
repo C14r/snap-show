@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
     CheckCircleIcon,
+    FilmStripIcon,
+    HardDriveIcon,
     ImageIcon,
     MagnifyingGlassIcon,
     WarningIcon,
@@ -12,7 +14,16 @@ import { MediaCheckItem } from '@/utils/mediaCheck';
 import { getCachedThumbUrl, requestThumbUrl } from '@/utils/thumbCache';
 import { ProgressBar } from '@/components/ui/FormControls';
 
-type ReportFilter = 'all' | 'duplicates' | 'blur';
+type ReportFilter = 'all' | 'duplicates' | 'blur' | 'videos' | 'size';
+
+function formatSizeMb(bytes: number, lang: string): string {
+    const mb = bytes / (1024 * 1024);
+    const formatted = new Intl.NumberFormat(lang, {
+        minimumFractionDigits: mb < 100 ? 1 : 0,
+        maximumFractionDigits: mb < 100 ? 1 : 0,
+    }).format(mb);
+    return `${formatted} MB`;
+}
 
 interface CheckThumbProps {
     item: MediaCheckItem;
@@ -73,17 +84,27 @@ interface MediaCheckSectionProps {
 }
 
 export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
-    const { m, fmt } = useI18n();
-    const { status, progress, report, activePhotoCount, isStale, start, cancel } = mediaCheck;
+    const { lang, m, fmt } = useI18n();
+    const { status, progress, report, activeMediaCount, isStale, start, cancel } = mediaCheck;
     const [filter, setFilter] = useState<ReportFilter>('all');
 
     const dupCount = report?.duplicateGroups.length ?? 0;
     const blurCount = report?.blurryItems.length ?? 0;
-    const hasFindings = dupCount > 0 || blurCount > 0;
-    const hasBothTypes = dupCount > 0 && blurCount > 0;
+    const videoIssueCount = report?.videoIssues.length ?? 0;
+    const largeFileCount = report?.largeFiles.length ?? 0;
+
+    const filterOptions: Array<{ id: ReportFilter; label: string }> = [
+        ...(dupCount > 0 ? [{ id: 'duplicates' as const, label: m.mediaCheck.filterDuplicates }] : []),
+        ...(blurCount > 0 ? [{ id: 'blur' as const, label: m.mediaCheck.filterBlur }] : []),
+        ...(videoIssueCount > 0 ? [{ id: 'videos' as const, label: m.mediaCheck.filterVideos }] : []),
+        ...(largeFileCount > 0 ? [{ id: 'size' as const, label: m.mediaCheck.filterSize }] : []),
+    ];
+    const hasFindings = filterOptions.length > 0;
+    const hasMultipleTypes = filterOptions.length > 1;
 
     // Reset filter to "all" if active filter disappears on a subsequent scan
-    const activeFilter: ReportFilter = hasBothTypes ? filter : 'all';
+    const activeFilter: ReportFilter =
+        hasMultipleTypes && filterOptions.some((opt) => opt.id === filter) ? filter : 'all';
 
     const checkedLabel = report
         ? fmt(report.checkedCount === 1 ? m.mediaCheck.checkedOne : m.mediaCheck.checkedMany, {
@@ -96,12 +117,22 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
     const blurSummary = fmt(blurCount === 1 ? m.mediaCheck.blurOne : m.mediaCheck.blurMany, {
         count: blurCount,
     });
+    const videoSummary = fmt(
+        videoIssueCount === 1 ? m.mediaCheck.videoIssueOne : m.mediaCheck.videoIssueMany,
+        { count: videoIssueCount }
+    );
+    const largeSummary = fmt(
+        largeFileCount === 1 ? m.mediaCheck.largeFileOne : m.mediaCheck.largeFileMany,
+        { count: largeFileCount }
+    );
 
     const summaryParts: string[] = [];
     if (report) {
         summaryParts.push(checkedLabel);
         if (dupCount > 0) summaryParts.push(dupSummary);
         if (blurCount > 0) summaryParts.push(blurSummary);
+        if (videoIssueCount > 0) summaryParts.push(videoSummary);
+        if (largeFileCount > 0) summaryParts.push(largeSummary);
         if (report.skippedCount > 0) {
             summaryParts.push(fmt(m.mediaCheck.skippedNote, { count: report.skippedCount }));
         }
@@ -112,6 +143,11 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
         }
     }
 
+    const showDuplicates = dupCount > 0 && (activeFilter === 'all' || activeFilter === 'duplicates');
+    const showBlur = blurCount > 0 && (activeFilter === 'all' || activeFilter === 'blur');
+    const showVideos = videoIssueCount > 0 && (activeFilter === 'all' || activeFilter === 'videos');
+    const showSize = largeFileCount > 0 && (activeFilter === 'all' || activeFilter === 'size');
+
     return (
         <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -120,7 +156,7 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                         {m.mediaCheck.sectionTitle}
                     </h3>
                     <p className="text-xs text-[#8e8e98] mt-0.5 leading-relaxed">
-                        {activePhotoCount === 0 ? m.mediaCheck.emptyHint : m.mediaCheck.description}
+                        {activeMediaCount === 0 ? m.mediaCheck.emptyHint : m.mediaCheck.description}
                     </p>
                 </div>
 
@@ -137,7 +173,7 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                     ) : (
                         <button
                             type="button"
-                            disabled={activePhotoCount === 0}
+                            disabled={activeMediaCount === 0}
                             onClick={() => {
                                 setFilter('all');
                                 start();
@@ -203,22 +239,16 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                                     {summaryParts.join(' · ')}
                                 </p>
 
-                                {hasBothTypes && (
+                                {hasMultipleTypes && (
                                     <div
                                         role="group"
                                         aria-label={m.mediaCheck.sectionTitle}
-                                        className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0f0f12] border border-[#2a2a30] self-start sm:self-auto shrink-0"
+                                        className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg bg-[#0f0f12] border border-[#2a2a30] self-start sm:self-auto shrink-0"
                                     >
-                                        {(
-                                            [
-                                                { id: 'all', label: m.mediaCheck.filterAll },
-                                                {
-                                                    id: 'duplicates',
-                                                    label: m.mediaCheck.filterDuplicates,
-                                                },
-                                                { id: 'blur', label: m.mediaCheck.filterBlur },
-                                            ] as const
-                                        ).map((tab) => {
+                                        {[
+                                            { id: 'all' as const, label: m.mediaCheck.filterAll },
+                                            ...filterOptions,
+                                        ].map((tab) => {
                                             const active = activeFilter === tab.id;
                                             return (
                                                 <button
@@ -240,7 +270,7 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                                 )}
                             </div>
 
-                            {dupCount > 0 && (activeFilter === 'all' || activeFilter === 'duplicates') && (
+                            {showDuplicates && (
                                 <div className="flex flex-col gap-2">
                                     <h4 className="text-xs font-semibold text-[#d4d4dc]">
                                         {m.mediaCheck.duplicatesHeading}
@@ -290,12 +320,10 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                                 </div>
                             )}
 
-                            {blurCount > 0 && (activeFilter === 'all' || activeFilter === 'blur') && (
+                            {showBlur && (
                                 <div
                                     className={`flex flex-col gap-2 ${
-                                        dupCount > 0 && activeFilter === 'all'
-                                            ? 'pt-3 border-t border-[#2a2a30]'
-                                            : ''
+                                        showDuplicates ? 'pt-3 border-t border-[#2a2a30]' : ''
                                     }`}
                                 >
                                     <div className="flex flex-col gap-0.5">
@@ -325,6 +353,103 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                                                         {item.height}
                                                     </span>
                                                 </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {showVideos && (
+                                <div
+                                    className={`flex flex-col gap-2 ${
+                                        showDuplicates || showBlur
+                                            ? 'pt-3 border-t border-[#2a2a30]'
+                                            : ''
+                                    }`}
+                                >
+                                    <div className="flex flex-col gap-0.5">
+                                        <h4 className="text-xs font-semibold text-[#d4d4dc]">
+                                            {m.mediaCheck.videosHeading}
+                                        </h4>
+                                        <p className="text-xs text-[#8e8e98]">
+                                            {m.mediaCheck.videosHint}
+                                        </p>
+                                    </div>
+                                    <div className="divide-y divide-[#2a2a30] max-h-64 overflow-y-auto setup-scroll pr-1">
+                                        {report.videoIssues.map((item) => (
+                                            <div
+                                                key={item.key}
+                                                className="py-2.5 flex items-center gap-3 min-w-0"
+                                            >
+                                                <div className="w-10 h-10 rounded-md bg-[#0f0f12] flex items-center justify-center text-[#fbbf24] shrink-0">
+                                                    <FilmStripIcon size={18} weight="duotone" />
+                                                </div>
+                                                <div className="min-w-0 flex-1 flex flex-col">
+                                                    <span
+                                                        title={item.name}
+                                                        className="text-xs font-medium text-[#f4f4f5] truncate"
+                                                    >
+                                                        {item.name}
+                                                    </span>
+                                                    <span className="text-xs text-[#8e8e98] truncate">
+                                                        {item.themeTitle}
+                                                        {item.mimeType ? ` · ${item.mimeType}` : ''}
+                                                    </span>
+                                                </div>
+                                                <span className="text-xs text-[#fbbf24] shrink-0 text-right">
+                                                    {item.reason === 'codec'
+                                                        ? m.mediaCheck.videoCodecReason
+                                                        : m.mediaCheck.videoLoadReason}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {showSize && (
+                                <div
+                                    className={`flex flex-col gap-2 ${
+                                        showDuplicates || showBlur || showVideos
+                                            ? 'pt-3 border-t border-[#2a2a30]'
+                                            : ''
+                                    }`}
+                                >
+                                    <div className="flex flex-col gap-0.5">
+                                        <h4 className="text-xs font-semibold text-[#d4d4dc]">
+                                            {m.mediaCheck.largeFilesHeading}
+                                        </h4>
+                                        <p className="text-xs text-[#8e8e98]">
+                                            {m.mediaCheck.largeFilesHint}
+                                        </p>
+                                    </div>
+                                    <div className="divide-y divide-[#2a2a30] max-h-64 overflow-y-auto setup-scroll pr-1">
+                                        {report.largeFiles.map((item) => (
+                                            <div
+                                                key={item.key}
+                                                className="py-2.5 flex items-center gap-3 min-w-0"
+                                            >
+                                                <div className="w-10 h-10 rounded-md bg-[#0f0f12] flex items-center justify-center text-[#f97316] shrink-0">
+                                                    {item.type === 'video' ? (
+                                                        <FilmStripIcon size={18} weight="duotone" />
+                                                    ) : (
+                                                        <HardDriveIcon size={18} weight="duotone" />
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0 flex-1 flex flex-col">
+                                                    <span
+                                                        title={item.name}
+                                                        className="text-xs font-medium text-[#f4f4f5] truncate"
+                                                    >
+                                                        {item.name}
+                                                    </span>
+                                                    <span className="text-xs text-[#8e8e98] truncate">
+                                                        {item.themeTitle}
+                                                    </span>
+                                                </div>
+                                                <span className="text-xs text-[#fbbf24] tabular-nums shrink-0 whitespace-nowrap">
+                                                    {formatSizeMb(item.sizeBytes, lang)}
+                                                </span>
                                             </div>
                                         ))}
                                     </div>
