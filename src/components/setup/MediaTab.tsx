@@ -12,9 +12,11 @@ import {
     SquaresFourIcon,
     UploadSimpleIcon,
 } from '@phosphor-icons/react';
+import { MediaCheckController } from '@/hooks/useMediaCheck';
 import { formatMediaCountForLang, formatTopicCountForLang, useI18n } from '@/i18n';
 import { PlayerSettings, ThemeGroup, ZipProgress } from '@/types/player';
 import { ProgressBar, ToggleRow } from '@/components/ui/FormControls';
+import { MediaCheckSection } from '@/components/setup/MediaCheckSection';
 
 interface HiddenMediaEntry {
     key: string;
@@ -36,6 +38,7 @@ interface MediaTabProps {
     hiddenMediaEntries: HiddenMediaEntry[];
     settings: PlayerSettings;
     zipProgress: ZipProgress | null;
+    mediaCheck: MediaCheckController;
     onFolderFilesSelected: (files: FileList) => void;
     onZipFileSelected: (file: File) => void;
     onOpenWritableFolder: () => void;
@@ -67,6 +70,7 @@ export function MediaTab({
     hiddenMediaEntries,
     settings,
     zipProgress,
+    mediaCheck,
     onFolderFilesSelected,
     onZipFileSelected,
     onOpenWritableFolder,
@@ -457,6 +461,8 @@ export function MediaTab({
                     </div>
                 )}
             </section>
+
+            <MediaCheckSection mediaCheck={mediaCheck} />
 
             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

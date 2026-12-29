@@ -85,6 +85,7 @@ export interface PlayerSettings {
     brightnessPct: number;
     contrastPct: number;
     autoSaveFolderConfig: boolean;
+    autoOpenPresenterOnExtended: boolean;
     titlePresetId?: string;
     mediaPresetId?: string;
 }
@@ -212,6 +213,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     brightnessPct: 100,
     contrastPct: 100,
     autoSaveFolderConfig: true,
+    autoOpenPresenterOnExtended: false,
     titlePresetId: 'title_kino_accent',
     mediaPresetId: undefined,
 };

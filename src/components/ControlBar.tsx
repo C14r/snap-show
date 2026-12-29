@@ -10,6 +10,7 @@ import {
     MusicNotesIcon,
     PauseIcon,
     PlayIcon,
+    PresentationIcon,
     ProhibitIcon,
     SkipBackIcon,
     SkipForwardIcon,
@@ -21,6 +22,7 @@ import {
     XIcon,
 } from '@phosphor-icons/react';
 import { SequenceSlide } from '@/types/player';
+import { getPresenterHref, isPresenterChannelSupported } from '@/utils/presenterChannel';
 import { useI18n } from '@/i18n';
 
 interface ControlBarProps {
@@ -92,6 +94,8 @@ export function ControlBar({
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [volumePopupOpen, setVolumePopupOpen] = useState(false);
     const volumeWrapRef = useRef<HTMLDivElement | null>(null);
+    const presenterSupported = isPresenterChannelSupported();
+    const presenterHref = presenterSupported ? getPresenterHref() : '';
 
     const anyMenuOpen = mobileMenuOpen || volumePopupOpen;
 
@@ -405,6 +409,23 @@ export function ControlBar({
                                         : m.controls.fullscreen}
                                 </span>
                             </button>
+
+                            {presenterSupported && (
+                                <a
+                                    href={presenterHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="col-span-2 h-11 px-3 rounded-xl inline-flex items-center justify-center gap-2 text-xs font-medium text-[#e4e4e7] bg-white/5 active:bg-white/14 border border-white/8 transition-colors cursor-pointer min-w-0"
+                                >
+                                    <PresentationIcon
+                                        size={18}
+                                        weight="duotone"
+                                        className="shrink-0 text-[#f97316]"
+                                    />
+                                    <span className="truncate">{m.controls.presenterTitle}</span>
+                                </a>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -766,6 +787,18 @@ export function ControlBar({
                             >
                                 <SlidersHorizontalIcon size={19} weight="duotone" />
                             </button>
+                            {presenterSupported && (
+                                <a
+                                    href={presenterHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={m.controls.presenterTitle}
+                                    aria-label={m.controls.presenterAria}
+                                    className="w-10 h-10 rounded-lg inline-flex items-center justify-center text-[#e4e4e7] hover:text-[#fb923c] hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
+                                >
+                                    <PresentationIcon size={19} weight="duotone" />
+                                </a>
+                            )}
                             <button
                                 type="button"
                                 onClick={onToggleFullscreen}

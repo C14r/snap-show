@@ -12,8 +12,10 @@ import { Stage } from '@/components/Stage';
 import { TestPatternOverlay } from '@/components/TestPatternOverlay';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
 import { useHotkeys } from '@/hooks/useHotkeys';
+import { useMediaCheck } from '@/hooks/useMediaCheck';
 import { useMediaLibrary } from '@/hooks/useMediaLibrary';
 import { usePlaybackEngine } from '@/hooks/usePlaybackEngine';
+import { usePresenterHost } from '@/hooks/usePresenterHost';
 import { useToast } from '@/hooks/useToast';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import {
@@ -44,6 +46,11 @@ import {
     findPreservedSlideIndex,
 } from '@/utils/mediaLoader';
 import { loadSettings, saveSettings } from '@/utils/storage';
+import {
+    PresenterCommand,
+    getScreenExtendedState,
+    openPresenterTab,
+} from '@/utils/presenterChannel';
 
 export default function App() {
     const { lang, fmt } = useI18n();
@@ -68,6 +75,8 @@ export default function App() {
     const wasPlayingBeforeOverviewRef = useRef<boolean>(false);
     const returnToSetupAfterOverviewRef = useRef<boolean>(false);
     const resetPlaybackRef = useRef<() => void>(() => {});
+    const resetMediaCheckRef = useRef<() => void>(() => {});
+    const isPresenterConnectedRef = useRef<() => boolean>(() => false);
 
     setupOpenRef.current = setupOpen;
     overviewOpenRef.current = overviewOpen;
@@ -77,6 +86,7 @@ export default function App() {
 
     const handleLibraryReset = useCallback(() => {
         resetPlaybackRef.current();
+        resetMediaCheckRef.current();
         setOverviewOpen(false);
         overviewOpenRef.current = false;
         setTestPatternOpen(false);
@@ -97,6 +107,12 @@ export default function App() {
         onAudioTracksLoaded: audio.setTracks,
         onLibraryReset: handleLibraryReset,
     });
+
+    const mediaCheck = useMediaCheck({
+        themes: library.themes,
+        hiddenKeySet: library.hiddenKeySet,
+    });
+    resetMediaCheckRef.current = mediaCheck.reset;
 
     const playback = usePlaybackEngine({
         settings,
@@ -558,6 +574,82 @@ export default function App() {
         [currentIndexRef, handleRotateMediaKey, sequenceRef, showControlsTemporarily]
     );
 
+    const handlePresenterCommand = useCallback(
+        (command: PresenterCommand) => {
+            if (!isStartedRef.current) return;
+            switch (command) {
+                case 'togglePlay':
+                    if (isBlackoutRef.current) {
+                        toggleBlackout();
+                    } else if (showEnded) {
+                        handleStartOrApply('restart');
+                    } else {
+                        setPlayingState(!isPlayingRef.current, true);
+                        showControlsTemporarily();
+                    }
+                    break;
+                case 'prev':
+                    handlePrevSlide();
+                    break;
+                case 'next':
+                    handleNextSlide();
+                    break;
+                case 'toggleBlackout':
+                    toggleBlackout();
+                    break;
+                case 'restart':
+                    handleStartOrApply('restart');
+                    break;
+            }
+        },
+        [
+            handleNextSlide,
+            handlePrevSlide,
+            handleStartOrApply,
+            isBlackoutRef,
+            isPlayingRef,
+            isStartedRef,
+            setPlayingState,
+            showControlsTemporarily,
+            showEnded,
+            toggleBlackout,
+        ]
+    );
+
+    const presenterHost = usePresenterHost({
+        lang,
+        settings,
+        sequence,
+        currentIndex,
+        mediaRotations,
+        mediaDates,
+        isStarted,
+        isPlaying,
+        isStandby,
+        showEnded,
+        isBlackout,
+        progressPct,
+        overallProgressPct: overallProgress.pct,
+        overallProgressLabel: overallProgress.label,
+        onCommand: handlePresenterCommand,
+    });
+    isPresenterConnectedRef.current = presenterHost.isPresenterConnected;
+
+    const handleStartOrApplyWithPresenter = useCallback(
+        (mode: 'start' | 'apply' | 'restart') => {
+            if (
+                mode === 'start' &&
+                settingsRef.current.autoOpenPresenterOnExtended &&
+                getScreenExtendedState() === true &&
+                !isPresenterConnectedRef.current()
+            ) {
+                openPresenterTab();
+            }
+            handleStartOrApply(mode);
+        },
+        [handleStartOrApply]
+    );
+
     useHotkeys({
         isStartedRef,
         setupOpenRef,
@@ -736,6 +828,7 @@ export default function App() {
                 audioFiles={audioFiles}
                 settings={settings}
                 zipProgress={zipProgress}
+                mediaCheck={mediaCheck}
                 estimatedDurationSec={estimatedDurationSec}
                 onTabChange={setActiveSetupTab}
                 onClose={closeSetup}
@@ -758,7 +851,7 @@ export default function App() {
                 onReshuffleSlides={handleReshuffleSlides}
                 onOpenTestPattern={() => setTestPatternOpen(true)}
                 onOpenOverview={handleOpenOverviewFromSetup}
-                onStartOrApply={handleStartOrApply}
+                onStartOrApply={handleStartOrApplyWithPresenter}
                 onExportZip={handleExportZip}
                 onExportFolderConfig={handleExportFolderConfig}
                 onImportFolderConfigFile={handleImportFolderConfigFile}

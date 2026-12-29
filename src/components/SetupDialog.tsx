@@ -27,6 +27,7 @@ import {
 } from '@/types/player';
 import { HelpTabContent } from '@/components/HelpTabContent';
 import { PWAInstallButton } from '@/components/PWAInstallButton';
+import { MediaCheckController } from '@/hooks/useMediaCheck';
 import { AudioTab } from '@/components/setup/AudioTab';
 import { ControlTab } from '@/components/setup/ControlTab';
 import { DesignTab } from '@/components/setup/DesignTab';
@@ -61,6 +62,7 @@ interface SetupDialogProps {
     audioFiles: AudioTrack[];
     settings: PlayerSettings;
     zipProgress: ZipProgress | null;
+    mediaCheck: MediaCheckController;
     estimatedDurationSec: number;
     onTabChange: (tab: SetupTab) => void;
     onClose: () => void;
@@ -103,6 +105,7 @@ export function SetupDialog({
     audioFiles,
     settings,
     zipProgress,
+    mediaCheck,
     estimatedDurationSec,
     onTabChange,
     onClose,
@@ -327,6 +330,7 @@ export function SetupDialog({
                             hiddenMediaEntries={hiddenMediaEntries}
                             settings={settings}
                             zipProgress={zipProgress}
+                            mediaCheck={mediaCheck}
                             onFolderFilesSelected={onFolderFilesSelected}
                             onZipFileSelected={onZipFileSelected}
                             onOpenWritableFolder={onOpenWritableFolder}
