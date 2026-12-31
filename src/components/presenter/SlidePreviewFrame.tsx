@@ -3,6 +3,7 @@ import { ImageIcon } from '@phosphor-icons/react';
 import { formatMediaCountForLang } from '@/i18n';
 import { getTitleFontConfig } from '@/utils/designPresets';
 import { PresenterSlidePreview, PresenterSnapshot } from '@/utils/presenterChannel';
+import { RouteMapSlide } from '@/components/stage/RouteMapSlide';
 import { TitleCardSlide } from '@/components/stage/TitleCardSlide';
 
 interface SlidePreviewFrameProps {
@@ -54,6 +55,25 @@ export function SlidePreviewFrame({
                 colors={snapshot.titleColors}
                 compact={compact}
                 variant="preview"
+            />
+        );
+    }
+
+    if (slide.type === 'map' && slide.fromCoords && slide.toCoords) {
+        return (
+            <RouteMapSlide
+                fromCoords={slide.fromCoords}
+                toCoords={slide.toCoords}
+                fromLabel={slide.fromLabel || ''}
+                toLabel={slide.toLabel || slide.themeTitle}
+                visitedCoords={slide.visitedCoords}
+                distanceKm={slide.distanceKm}
+                showDistance={snapshot.routeMapShowDistance}
+                fontConfig={getTitleFontConfig(snapshot.titleFont)}
+                colors={snapshot.titleColors}
+                compact={compact}
+                variant="preview"
+                animateKey={slide.slideKey}
             />
         );
     }

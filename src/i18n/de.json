@@ -186,7 +186,14 @@
         "shuffleOff": "Aus (normale Reihenfolge)",
         "shuffleTheme": "Innerhalb jedes Kapitels mischen",
         "shuffleAll": "Alle Medien komplett mischen",
-        "reshuffleTitle": "Reihenfolge neu mischen"
+        "reshuffleTitle": "Reihenfolge neu mischen",
+        "routeMapSectionTitle": "Routenkarten (GPS)",
+        "routeMapToggle": "Routenkarten zwischen Kapiteln mit GPS-Orten einblenden",
+        "routeMapDurationLabel": "Anzeigedauer Routenkarte",
+        "routeMapShowDistance": "Distanz (km) auf der Karte anzeigen",
+        "routeMapShuffleNote": "Nur aktiv, wenn nicht alle Medien komplett gemischt werden.",
+        "routeMapDetected": "{withGps} von {total} Kapiteln mit GPS-Orten erkannt",
+        "routeMapNone": "Keine GPS-Daten in diesem Ordner gefunden"
     },
     "design": {
         "titleSection": "Titel & Kapitel",
@@ -283,7 +290,12 @@
         "videoMax15": "Maximal 15 Sekunden",
         "videoMax30": "Maximal 30 Sekunden",
         "videoMax60": "Maximal 60 Sekunden",
-        "duckLevel": "Musik-Pegel bei Ducking"
+        "duckLevel": "Musik-Pegel bei Ducking",
+        "fitToMusicButton": "Bilddauer an Musik anpassen",
+        "fitToMusicHint": "Berechnet die optimale Bilddauer passend zur Gesamtlänge der geladenen Musik (2–20 s, Favoriten zählen doppelt).",
+        "musicProbing": "Länge wird ermittelt …",
+        "beatSyncToggle": "Takt-Synchronisation (Beat-Sync)",
+        "beatSyncHint": "Wartet beim Bildwechsel bis zu 1,2 s auf den nächsten Bass-Schlag der laufenden Musik (100 % lokal)."
     },
     "control": {
         "sectionTitle": "Bedienung & Komfort",
@@ -407,6 +419,7 @@
         "introLabel": "Intro",
         "outroLabel": "Outro",
         "chapterLabel": "Kapitel",
+        "mapLabel": "Route",
         "activeBadge": "Aktiv",
         "favoriteRemoveTitle": "Favorit entfernen (normal)",
         "favoriteAddTitle": "Als Favorit markieren (2× Dauer)",
@@ -555,7 +568,13 @@
         "configWriteFallback": "Direktspeichern fehlgeschlagen – stattdessen heruntergeladen",
         "configDownloaded": "snapshow.json heruntergeladen",
         "configApplied": "snapshow.json übernommen",
-        "videoError": "Video konnte nicht abgespielt werden"
+        "videoError": "Video konnte nicht abgespielt werden",
+        "musicFitApplied": "Bilddauer auf {value} s angepasst",
+        "musicFitClampedMin": "Musik knapp – Bilddauer auf Minimum {value} s gesetzt",
+        "musicFitClampedMax": "Musik sehr lang – Bilddauer auf Maximum {value} s begrenzt",
+        "musicFitNoAudio": "Keine Musik geladen oder Dauer noch nicht ermittelt",
+        "musicFitNoPhotos": "Keine aktiven Fotos zum Anpassen vorhanden",
+        "musicFitTooShort": "Geladene Musik ist kürzer als Intro, Titel, Videos und Mindest-Bilddauer"
     },
     "presenter": {
         "pageTitle": "SnapShow – Presenter-Ansicht",
@@ -576,6 +595,7 @@
         "introLabel": "Intro",
         "outroLabel": "Outro",
         "chapterLabel": "Kapitel",
+        "mapLabel": "Route",
         "prev": "Zurück",
         "next": "Weiter",
         "play": "Start",

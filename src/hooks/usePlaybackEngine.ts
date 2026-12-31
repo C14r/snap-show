@@ -1,6 +1,6 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Lang, formatTemplate, getMessages } from '@/i18n';
-import { PlayerSettings, SequenceSlide, ThemeGroup } from '@/types/player';
+import { GeoCoords, PlayerSettings, SequenceSlide, ThemeGroup } from '@/types/player';
 import { useAutoHideControls } from '@/hooks/useAutoHideControls';
 import { buildSequence, findPreservedSlideIndex } from '@/utils/sequenceBuilder';
 import {
@@ -24,6 +24,8 @@ interface AudioController {
     pauseImmediate: () => void;
     preparePlaylist: (shuffle: boolean, restart: boolean) => void;
     skipTrack: (delta: number) => string | null;
+    waitForNextBeat: (maxWaitMs?: number) => Promise<boolean>;
+    cancelBeatWait: () => void;
 }
 
 interface UsePlaybackEngineOptions {
@@ -38,6 +40,7 @@ interface UsePlaybackEngineOptions {
     favoriteMediaKeysRef: RefObject<string[]>;
     chapterMediaOrdersRef: RefObject<Record<string, string[]>>;
     mediaTimestampsRef: RefObject<Record<string, number>>;
+    mediaCoordsRef: RefObject<Record<string, GeoCoords>>;
     setupOpenRef: RefObject<boolean>;
     overviewOpenRef: RefObject<boolean>;
     showToast: (msg: string) => void;
@@ -63,6 +66,7 @@ export function usePlaybackEngine({
     favoriteMediaKeysRef,
     chapterMediaOrdersRef,
     mediaTimestampsRef,
+    mediaCoordsRef,
     setupOpenRef,
     overviewOpenRef,
     showToast,
@@ -87,6 +91,7 @@ export function usePlaybackEngine({
     const slideRemainingMsRef = useRef<number>(0);
     const currentDurationMsRef = useRef<number>(6000);
     const wasPlayingBeforeBlackoutRef = useRef<boolean>(false);
+    const beatWaitGenRef = useRef<number>(0);
 
     const sequenceRef = useRef(sequence);
     const currentIndexRef = useRef(currentIndex);
@@ -147,13 +152,15 @@ export function usePlaybackEngine({
                 mediaTimestampsRef.current,
                 new Set(overrides?.favoriteKeys ?? favoriteMediaKeysRef.current),
                 overrides?.chapterMediaOrders ?? chapterMediaOrdersRef.current,
-                langRef.current
+                langRef.current,
+                mediaCoordsRef.current
             ),
         [
             chapterMediaOrdersRef,
             favoriteMediaKeysRef,
             hiddenMediaKeysRef,
             langRef,
+            mediaCoordsRef,
             mediaTimestampsRef,
             settingsRef,
             themesRef,
@@ -161,6 +168,8 @@ export function usePlaybackEngine({
     );
 
     const clearSlideTimers = useCallback(() => {
+        beatWaitGenRef.current += 1;
+        audio.cancelBeatWait();
         if (slideTimerRef.current !== null) {
             window.clearTimeout(slideTimerRef.current);
             slideTimerRef.current = null;
@@ -169,7 +178,7 @@ export function usePlaybackEngine({
             window.clearInterval(progressTimerRef.current);
             progressTimerRef.current = null;
         }
-    }, []);
+    }, [audio]);
 
     useEffect(() => clearSlideTimers, [clearSlideTimers]);
 
@@ -229,29 +238,55 @@ export function usePlaybackEngine({
                 if (!isPlayingRef.current) return;
                 const seq = sequenceRef.current;
                 if (!seq.length) return;
+                const activeSlide = seq[currentIndexRef.current];
                 const rawNextIdx = currentIndexRef.current + 1;
                 if (rawNextIdx >= seq.length && !settingsRef.current.showLoop) {
                     finishPresentation();
                     return;
                 }
-                const nextIdx = rawNextIdx % seq.length;
-                const nextSlide = seq[nextIdx];
-                currentIndexRef.current = nextIdx;
-                setCurrentIndex(nextIdx);
-                setTransitionNonce((n) => n + 1);
-                setProgressPct(0);
-                audio.syncVideoTransition(
-                    nextSlide.type === 'video',
-                    settingsRef.current.videoAudioMode,
-                    true
-                );
-                if (nextSlide.type !== 'video') {
-                    scheduleSlideAdvance(nextSlide.durationMs, {
-                        resetProgress: true,
-                        fullDurationMs: nextSlide.durationMs,
+
+                const performAdvance = () => {
+                    if (!isPlayingRef.current) return;
+                    const latestSeq = sequenceRef.current;
+                    if (!latestSeq.length) return;
+                    const latestRawNext = currentIndexRef.current + 1;
+                    if (latestRawNext >= latestSeq.length && !settingsRef.current.showLoop) {
+                        finishPresentation();
+                        return;
+                    }
+                    const nextIdx = latestRawNext % latestSeq.length;
+                    const nextSlide = latestSeq[nextIdx];
+                    currentIndexRef.current = nextIdx;
+                    setCurrentIndex(nextIdx);
+                    setTransitionNonce((n) => n + 1);
+                    setProgressPct(0);
+                    audio.syncVideoTransition(
+                        nextSlide.type === 'video',
+                        settingsRef.current.videoAudioMode,
+                        true
+                    );
+                    if (nextSlide.type !== 'video') {
+                        scheduleSlideAdvance(nextSlide.durationMs, {
+                            resetProgress: true,
+                            fullDurationMs: nextSlide.durationMs,
+                        });
+                    } else {
+                        clearSlideTimers();
+                    }
+                };
+
+                if (
+                    settingsRef.current.beatSyncEnabled &&
+                    activeSlide?.type === 'image' &&
+                    !isBlackoutRef.current
+                ) {
+                    const myGen = beatWaitGenRef.current;
+                    void audio.waitForNextBeat(1200).then(() => {
+                        if (beatWaitGenRef.current !== myGen) return;
+                        performAdvance();
                     });
                 } else {
-                    clearSlideTimers();
+                    performAdvance();
                 }
             }, durationMs);
         },

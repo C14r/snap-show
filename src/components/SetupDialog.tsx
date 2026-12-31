@@ -32,7 +32,7 @@ import { AudioTab } from '@/components/setup/AudioTab';
 import { ControlTab } from '@/components/setup/ControlTab';
 import { DesignTab } from '@/components/setup/DesignTab';
 import { MediaTab } from '@/components/setup/MediaTab';
-import { SlidesTab } from '@/components/setup/SlidesTab';
+import { GpsDetectionStats, SlidesTab } from '@/components/setup/SlidesTab';
 import { getActiveThemes } from '@/utils/sequenceBuilder';
 
 export type SetupTab = 'media' | 'slides' | 'design' | 'audio' | 'control' | 'help';
@@ -61,6 +61,8 @@ interface SetupDialogProps {
     themes: ThemeGroup[];
     hiddenMediaKeys: string[];
     audioFiles: AudioTrack[];
+    totalAudioDurationSec: number;
+    gpsStats: GpsDetectionStats;
     settings: PlayerSettings;
     zipProgress: ZipProgress | null;
     mediaCheck: MediaCheckController;
@@ -90,6 +92,7 @@ interface SetupDialogProps {
     onExportZip: () => void;
     onExportFolderConfig: (includeThemes: boolean) => void;
     onImportFolderConfigFile: (file: File) => void;
+    onFitDurationToMusic: () => void;
 }
 
 export const SetupDialog = memo(function SetupDialog({
@@ -104,6 +107,8 @@ export const SetupDialog = memo(function SetupDialog({
     themes,
     hiddenMediaKeys,
     audioFiles,
+    totalAudioDurationSec,
+    gpsStats,
     settings,
     zipProgress,
     mediaCheck,
@@ -133,6 +138,7 @@ export const SetupDialog = memo(function SetupDialog({
     onExportZip,
     onExportFolderConfig,
     onImportFolderConfigFile,
+    onFitDurationToMusic,
 }: SetupDialogProps) {
     const { lang, setLang, m } = useI18n();
     const tabRefs = useRef<Record<SetupTab, HTMLButtonElement | null>>({
@@ -353,6 +359,7 @@ export const SetupDialog = memo(function SetupDialog({
                     {activeTab === 'slides' && (
                         <SlidesTab
                             settings={settings}
+                            gpsStats={gpsStats}
                             onUpdateSettings={onUpdateSettings}
                             onReshuffleSlides={onReshuffleSlides}
                         />
@@ -372,9 +379,11 @@ export const SetupDialog = memo(function SetupDialog({
                     {activeTab === 'audio' && (
                         <AudioTab
                             audioTrackCount={audioFiles.length}
+                            totalAudioDurationSec={totalAudioDurationSec}
                             totalVideos={totalVideos}
                             settings={settings}
                             onUpdateSettings={onUpdateSettings}
+                            onFitDurationToMusic={onFitDurationToMusic}
                         />
                     )}
 

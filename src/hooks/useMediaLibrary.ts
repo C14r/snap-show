@@ -10,6 +10,7 @@ import {
 } from '@/i18n';
 import {
     AudioTrack,
+    GeoCoords,
     MediaRotation,
     PlayerSettings,
     ThemeGroup,
@@ -75,9 +76,12 @@ export function useMediaLibrary({
     const [chapterMediaOrders, setChapterMediaOrders] = useState<Record<string, string[]>>({});
     const [audioFiles, setAudioFiles] = useState<AudioTrack[]>([]);
     const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
+    const [audioDurations, setAudioDurations] = useState<Record<string, number>>({});
     const [mediaDates, setMediaDates] = useState<Record<string, string>>({});
+    const [mediaCoords, setMediaCoords] = useState<Record<string, GeoCoords>>({});
 
     const mediaTimestampsRef = useRef<Record<string, number>>({});
+    const mediaCoordsRef = useRef<Record<string, GeoCoords>>({});
     const blobUrlsRef = useRef<string[]>([]);
     const directoryHandleRef = useRef<FileSystemDirectoryHandleLike | null>(null);
     const probeRunIdRef = useRef<number>(0);
@@ -95,6 +99,10 @@ export function useMediaLibrary({
 
     const hiddenKeySet = useMemo(() => new Set(hiddenMediaKeys), [hiddenMediaKeys]);
     const favoriteKeySet = useMemo(() => new Set(favoriteMediaKeys), [favoriteMediaKeys]);
+    const totalAudioDurationSec = useMemo(
+        () => Object.values(audioDurations).reduce((sum, d) => sum + (d > 0 ? d : 0), 0),
+        [audioDurations]
+    );
 
     const configSync = useFolderConfigSync({
         settings,
@@ -171,8 +179,11 @@ export function useMediaLibrary({
             chapterMediaOrdersRef.current = {};
             setAudioFiles(parsed.audioFiles);
             setVideoDurations({});
+            setAudioDurations({});
             setMediaDates({});
+            setMediaCoords({});
             mediaTimestampsRef.current = {};
+            mediaCoordsRef.current = {};
             onAudioTracksLoaded(parsed.audioFiles);
 
             const runId = probeRunIdRef.current + 1;
@@ -238,14 +249,21 @@ export function useMediaLibrary({
 
             startMediaMetadataProbing({
                 themes: parsed.themes,
+                audioFiles: parsed.audioFiles,
                 runId,
                 isStale: (id) => probeRunIdRef.current !== id,
                 langRef,
                 mediaTimestampsRef,
                 onVideoDuration: (key, dur) =>
                     setVideoDurations((prev) => ({ ...prev, [key]: dur })),
+                onAudioDuration: (key, dur) =>
+                    setAudioDurations((prev) => ({ ...prev, [key]: dur })),
                 onMediaDatesBatch: (batch) =>
                     setMediaDates((prev) => ({ ...prev, ...batch })),
+                onMediaCoordsBatch: (batch) => {
+                    Object.assign(mediaCoordsRef.current, batch);
+                    setMediaCoords((prev) => ({ ...prev, ...batch }));
+                },
             });
         },
         [
@@ -555,10 +573,14 @@ export function useMediaLibrary({
         chapterMediaOrders,
         audioFiles,
         videoDurations,
+        audioDurations,
+        totalAudioDurationSec,
         mediaDates,
+        mediaCoords,
         hiddenKeySet,
         favoriteKeySet,
         mediaTimestampsRef,
+        mediaCoordsRef,
         themesRef,
         hiddenMediaKeysRef,
         favoriteMediaKeysRef,

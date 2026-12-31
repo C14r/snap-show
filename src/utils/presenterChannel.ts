@@ -1,5 +1,6 @@
 import { Lang } from '@/i18n';
 import {
+    GeoCoords,
     MediaRotation,
     SequenceSlide,
     TitleFontStyle,
@@ -26,6 +27,12 @@ export interface PresenterSlidePreview {
     rotation: MediaRotation;
     mediaNumber?: number;
     mediaTotal?: number;
+    fromCoords?: GeoCoords;
+    toCoords?: GeoCoords;
+    fromLabel?: string;
+    toLabel?: string;
+    distanceKm?: number;
+    visitedCoords?: GeoCoords[];
 }
 
 export interface PresenterSnapshot {
@@ -45,6 +52,7 @@ export interface PresenterSnapshot {
     titleStyle: TitleStyle;
     titleFont: TitleFontStyle;
     titleColors: TitleStyleColorConfig;
+    routeMapShowDistance: boolean;
     updatedAt: number;
 }
 
@@ -140,5 +148,11 @@ export function buildPresenterSlidePreview(
         rotation: mediaRotations[slide.slideKey] ?? 0,
         mediaNumber: slide.mediaNumber,
         mediaTotal: slide.mediaTotal,
+        fromCoords: slide.fromCoords,
+        toCoords: slide.toCoords,
+        fromLabel: slide.fromLabel,
+        toLabel: slide.toLabel,
+        distanceKm: slide.distanceKm,
+        visitedCoords: slide.visitedCoords,
     };
 }

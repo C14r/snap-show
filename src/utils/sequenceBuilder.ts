@@ -1,10 +1,16 @@
 import { Lang, getCollatorForLang, getMessages } from '@/i18n';
 import {
+    GeoCoords,
     PlayerSettings,
     SequenceSlide,
     ThemeGroup,
     ThemePresetOverride,
 } from '@/types/player';
+import {
+    MIN_ROUTE_DISTANCE_KM,
+    computeChapterLocations,
+    haversineDistanceKm,
+} from '@/utils/geoUtils';
 
 export const DEFAULT_UNKNOWN_VIDEO_ESTIMATE_SEC = 15;
 
@@ -129,7 +135,8 @@ export function buildSequence(
     mediaTimestamps?: Record<string, number>,
     favoriteKeys?: Set<string>,
     chapterMediaOrders?: Record<string, string[]>,
-    lang: Lang = 'en'
+    lang: Lang = 'en',
+    mediaCoords?: Record<string, GeoCoords>
 ): SequenceSlide[] {
     const msgs = getMessages(lang);
     const seq: SequenceSlide[] = [];
@@ -184,6 +191,15 @@ export function buildSequence(
             );
         });
     } else {
+        const shouldBuildMaps =
+            settings.routeMapsEnabled && Boolean(mediaCoords && Object.keys(mediaCoords).length > 0);
+        const chapterLocations = shouldBuildMaps
+            ? computeChapterLocations(activeThemes, mediaCoords!, hiddenKeys)
+            : null;
+        const visitedCoords: GeoCoords[] = [];
+        let lastGpsCoords: GeoCoords | null = null;
+        let lastGpsLabel = '';
+
         activeThemes.forEach((theme, tIdx) => {
             const displayTitle = theme.customTitle.trim() || theme.rawName;
             const manualOrder = chapterMediaOrders?.[theme.rawName];
@@ -201,6 +217,36 @@ export function buildSequence(
             const pCount = orderedItems.filter((i) => i.type === 'image').length;
             const vCount = orderedItems.filter((i) => i.type === 'video').length;
             const themeFirstImg = orderedItems.find((i) => i.type === 'image');
+
+            if (chapterLocations) {
+                const currCoords = chapterLocations.byThemeId[theme.id];
+                if (currCoords) {
+                    if (lastGpsCoords) {
+                        const distKm = haversineDistanceKm(lastGpsCoords, currCoords);
+                        if (distKm > MIN_ROUTE_DISTANCE_KM) {
+                            seq.push({
+                                slideKey: `map:${theme.id}`,
+                                type: 'map',
+                                title: `${lastGpsLabel} → ${displayTitle}`,
+                                fromCoords: lastGpsCoords,
+                                toCoords: currCoords,
+                                fromLabel: lastGpsLabel,
+                                toLabel: displayTitle,
+                                distanceKm: distKm,
+                                visitedCoords: [...visitedCoords],
+                                themeId: theme.id,
+                                themeRawName: theme.rawName,
+                                themeIndex: tIdx,
+                                themeTitle: displayTitle,
+                                durationMs: settings.routeMapDuration * 1000,
+                            });
+                        }
+                    }
+                    visitedCoords.push(currCoords);
+                    lastGpsCoords = currCoords;
+                    lastGpsLabel = displayTitle;
+                }
+            }
 
             if (settings.titleEnabled) {
                 seq.push({
@@ -265,7 +311,8 @@ export function estimateTotalDurationSec(
     settings: PlayerSettings,
     videoDurations: Record<string, number>,
     hiddenKeys?: Set<string>,
-    favoriteKeys?: Set<string>
+    favoriteKeys?: Set<string>,
+    mediaCoords?: Record<string, GeoCoords>
 ): number {
     const activeThemes = getActiveThemes(themes, hiddenKeys);
     if (!activeThemes.length) return 0;
@@ -273,7 +320,25 @@ export function estimateTotalDurationSec(
     let total = 0;
     if (settings.introEnabled) total += settings.introDuration;
 
+    const shouldCountMaps =
+        settings.routeMapsEnabled &&
+        settings.slideShuffle !== 'all' &&
+        Boolean(mediaCoords && Object.keys(mediaCoords).length > 0);
+    const chapterLocations = shouldCountMaps
+        ? computeChapterLocations(activeThemes, mediaCoords!, hiddenKeys)
+        : null;
+    let lastGpsCoords: GeoCoords | null = null;
+
     for (const theme of activeThemes) {
+        if (chapterLocations) {
+            const currCoords = chapterLocations.byThemeId[theme.id];
+            if (currCoords) {
+                if (lastGpsCoords && haversineDistanceKm(lastGpsCoords, currCoords) > MIN_ROUTE_DISTANCE_KM) {
+                    total += settings.routeMapDuration;
+                }
+                lastGpsCoords = currCoords;
+            }
+        }
         if (settings.titleEnabled && settings.slideShuffle !== 'all') {
             total += settings.titleDuration;
         }

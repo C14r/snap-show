@@ -14,6 +14,12 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
     });
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audioCtxRef = useRef<AudioContext | null>(null);
+    const analyserRef = useRef<AnalyserNode | null>(null);
+    const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+    const beatRafRef = useRef<number | null>(null);
+    const beatTimeoutRef = useRef<number | null>(null);
+    const beatResolveRef = useRef<((matched: boolean) => void) | null>(null);
     const fadeIntervalRef = useRef<number | null>(null);
     const tracksRef = useRef<AudioTrack[]>([]);
     const playlistOrderRef = useRef<number[]>([]);
@@ -35,6 +41,141 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
             fadeIntervalRef.current = null;
         }
     }, []);
+
+    const cancelBeatWait = useCallback(() => {
+        if (beatRafRef.current !== null) {
+            window.cancelAnimationFrame(beatRafRef.current);
+            beatRafRef.current = null;
+        }
+        if (beatTimeoutRef.current !== null) {
+            window.clearTimeout(beatTimeoutRef.current);
+            beatTimeoutRef.current = null;
+        }
+        if (beatResolveRef.current) {
+            const resolve = beatResolveRef.current;
+            beatResolveRef.current = null;
+            resolve(false);
+        }
+    }, []);
+
+    const ensureAudioAnalyser = useCallback((): AnalyserNode | null => {
+        const audio = audioRef.current;
+        if (!audio) return null;
+        if (analyserRef.current) {
+            if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+                audioCtxRef.current.resume().catch(() => {});
+            }
+            return analyserRef.current;
+        }
+        try {
+            const AudioCtx =
+                window.AudioContext ||
+                (window as unknown as { webkitAudioContext?: typeof AudioContext })
+                    .webkitAudioContext;
+            if (!AudioCtx) return null;
+            const ctx = new AudioCtx();
+            const source = ctx.createMediaElementSource(audio);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 1024;
+            analyser.smoothingTimeConstant = 0.35;
+            source.connect(analyser);
+            analyser.connect(ctx.destination);
+            audioCtxRef.current = ctx;
+            mediaSourceRef.current = source;
+            analyserRef.current = analyser;
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+            }
+            return analyser;
+        } catch {
+            return null;
+        }
+    }, []);
+
+    const waitForNextBeat = useCallback(
+        (maxWaitMs = 1200): Promise<boolean> => {
+            cancelBeatWait();
+            const audio = audioRef.current;
+            if (
+                !audio ||
+                audio.paused ||
+                isMutedRef.current ||
+                playlistOrderRef.current.length === 0 ||
+                !settingsRef.current.beatSyncEnabled
+            ) {
+                return Promise.resolve(false);
+            }
+
+            const analyser = ensureAudioAnalyser();
+            if (!analyser) {
+                return Promise.resolve(false);
+            }
+
+            const freqData = new Uint8Array(analyser.frequencyBinCount);
+            const startedAt = performance.now();
+            let baseline = 0;
+            let sampleCount = 0;
+
+            return new Promise<boolean>((resolve) => {
+                beatResolveRef.current = resolve;
+
+                const finish = (matched: boolean) => {
+                    if (beatRafRef.current !== null) {
+                        window.cancelAnimationFrame(beatRafRef.current);
+                        beatRafRef.current = null;
+                    }
+                    if (beatTimeoutRef.current !== null) {
+                        window.clearTimeout(beatTimeoutRef.current);
+                        beatTimeoutRef.current = null;
+                    }
+                    if (beatResolveRef.current === resolve) {
+                        beatResolveRef.current = null;
+                    }
+                    resolve(matched);
+                };
+
+                beatTimeoutRef.current = window.setTimeout(() => finish(false), maxWaitMs);
+
+                const poll = () => {
+                    if (
+                        !audioRef.current ||
+                        audioRef.current.paused ||
+                        isMutedRef.current ||
+                        !settingsRef.current.beatSyncEnabled
+                    ) {
+                        finish(false);
+                        return;
+                    }
+
+                    analyser.getByteFrequencyData(freqData);
+                    // Bins 1..4 (~43–188 Hz at 44.1/48 kHz) capture kick/bass punch
+                    const bass = (freqData[1] + freqData[2] + freqData[3] + freqData[4]) / 4;
+                    sampleCount += 1;
+
+                    if (sampleCount === 1) {
+                        baseline = bass;
+                    } else {
+                        const elapsed = performance.now() - startedAt;
+                        if (
+                            sampleCount >= 4 &&
+                            elapsed >= 120 &&
+                            bass > 105 &&
+                            bass > baseline * 1.24 + 14
+                        ) {
+                            finish(true);
+                            return;
+                        }
+                        baseline = baseline * 0.9 + bass * 0.1;
+                    }
+
+                    beatRafRef.current = window.requestAnimationFrame(poll);
+                };
+
+                beatRafRef.current = window.requestAnimationFrame(poll);
+            });
+        },
+        [cancelBeatWait, ensureAudioAnalyser]
+    );
 
     const getTargetVolume = useCallback(() => {
         if (isMutedRef.current) return 0;
@@ -79,6 +220,9 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
         clearFade();
         const target = getTargetVolume();
 
+        if (settingsRef.current.beatSyncEnabled && !isMutedRef.current) {
+            ensureAudioAnalyser();
+        }
         if (settingsRef.current.audioFade && !isMutedRef.current) {
             if (audio.paused) {
                 audio.volume = 0;
@@ -89,7 +233,7 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
             audio.volume = target;
             audio.play().catch(() => {});
         }
-    }, [clearFade, fadeTo, getTargetVolume]);
+    }, [clearFade, ensureAudioAnalyser, fadeTo, getTargetVolume]);
 
     const pauseWithFade = useCallback(() => {
         const audio = audioRef.current;
@@ -187,12 +331,19 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
 
         return () => {
             clearFade();
+            cancelBeatWait();
             audio.removeEventListener('ended', handleEnded);
             audio.pause();
             audio.src = '';
             audioRef.current = null;
+            if (audioCtxRef.current) {
+                audioCtxRef.current.close().catch(() => {});
+                audioCtxRef.current = null;
+                analyserRef.current = null;
+                mediaSourceRef.current = null;
+            }
         };
-    }, [clearFade, loadTrack]);
+    }, [cancelBeatWait, clearFade, loadTrack]);
 
     // Keep live volume/duck level synced immediately when sliders or mute change
     useEffect(() => {
@@ -369,6 +520,8 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
         pauseImmediate,
         fadeOutToStop,
         skipTrack,
+        waitForNextBeat,
+        cancelBeatWait,
         hasAudio: trackPosition.total > 0,
     };
 }

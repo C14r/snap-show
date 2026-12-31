@@ -186,7 +186,14 @@
         "shuffleOff": "Off (normal order)",
         "shuffleTheme": "Shuffle within each chapter",
         "shuffleAll": "Shuffle all media together",
-        "reshuffleTitle": "Reshuffle order"
+        "reshuffleTitle": "Reshuffle order",
+        "routeMapSectionTitle": "Route Maps (GPS)",
+        "routeMapToggle": "Show route map interludes between chapters with GPS locations",
+        "routeMapDurationLabel": "Route map duration",
+        "routeMapShowDistance": "Show distance (km) on map",
+        "routeMapShuffleNote": "Only active when media are not shuffled across all chapters.",
+        "routeMapDetected": "{withGps} of {total} chapters detected with GPS locations",
+        "routeMapNone": "No GPS data found in this folder"
     },
     "design": {
         "titleSection": "Titles & Chapters",
@@ -283,7 +290,12 @@
         "videoMax15": "Max 15 seconds",
         "videoMax30": "Max 30 seconds",
         "videoMax60": "Max 60 seconds",
-        "duckLevel": "Music level while ducking"
+        "duckLevel": "Music level while ducking",
+        "fitToMusicButton": "Fit slide duration to music",
+        "fitToMusicHint": "Calculates the optimal photo duration to match your total music length (2–20 s, favorites count double).",
+        "musicProbing": "Measuring length …",
+        "beatSyncToggle": "Beat sync",
+        "beatSyncHint": "Waits up to 1.2 s for the next bass beat in your music before changing photos (100% local)."
     },
     "control": {
         "sectionTitle": "Controls & Comfort",
@@ -407,6 +419,7 @@
         "introLabel": "Intro",
         "outroLabel": "Outro",
         "chapterLabel": "Chapter",
+        "mapLabel": "Route",
         "activeBadge": "Active",
         "favoriteRemoveTitle": "Remove favorite (normal)",
         "favoriteAddTitle": "Mark as favorite (2× duration)",
@@ -555,7 +568,13 @@
         "configWriteFallback": "Direct save failed – downloaded instead",
         "configDownloaded": "snapshow.json downloaded",
         "configApplied": "snapshow.json applied",
-        "videoError": "Could not play video"
+        "videoError": "Could not play video",
+        "musicFitApplied": "Slide duration adjusted to {value} s",
+        "musicFitClampedMin": "Short soundtrack – set to minimum {value} s per photo",
+        "musicFitClampedMax": "Long soundtrack – capped at maximum {value} s per photo",
+        "musicFitNoAudio": "No music loaded or duration still being measured",
+        "musicFitNoPhotos": "No active photos available to adjust",
+        "musicFitTooShort": "Loaded music is shorter than intro, titles, videos, and minimum photo duration"
     },
     "presenter": {
         "pageTitle": "SnapShow – Presenter View",
@@ -576,6 +595,7 @@
         "introLabel": "Intro",
         "outroLabel": "Outro",
         "chapterLabel": "Chapter",
+        "mapLabel": "Route",
         "prev": "Previous",
         "next": "Next",
         "play": "Play",

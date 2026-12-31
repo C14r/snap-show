@@ -22,6 +22,8 @@ import { usePresenterHost } from '@/hooks/usePresenterHost';
 import { useToast } from '@/hooks/useToast';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { Lang, getMessages, useI18n } from '@/i18n';
+import { computeChapterLocations } from '@/utils/geoUtils';
+import { calculateFittedSlideDuration } from '@/utils/musicFit';
 import { estimateTotalDurationSec } from '@/utils/sequenceBuilder';
 import { setThumbPrewarmPaused } from '@/utils/thumbCache';
 import {
@@ -101,6 +103,7 @@ export default function App() {
         favoriteMediaKeysRef: library.favoriteMediaKeysRef,
         chapterMediaOrdersRef: library.chapterMediaOrdersRef,
         mediaTimestampsRef: library.mediaTimestampsRef,
+        mediaCoordsRef: library.mediaCoordsRef,
         setupOpenRef,
         overviewOpenRef,
         showToast,
@@ -189,7 +192,9 @@ export default function App() {
         chapterMediaOrders,
         audioFiles,
         videoDurations,
+        totalAudioDurationSec,
         mediaDates,
+        mediaCoords,
         hiddenKeySet,
         favoriteKeySet,
         hiddenMediaKeysRef,
@@ -223,10 +228,71 @@ export default function App() {
         setThumbPrewarmPaused(isPlaying || overlays.overviewOpen || mediaCheck.status === 'running');
     }, [isPlaying, overlays.overviewOpen, mediaCheck.status]);
 
+    const gpsStats = useMemo(() => {
+        const summary = computeChapterLocations(themes, mediaCoords, hiddenKeySet);
+        return {
+            chaptersWithGps: summary.chaptersWithGps,
+            totalActiveChapters: summary.totalActiveChapters,
+        };
+    }, [themes, mediaCoords, hiddenKeySet]);
+
     const estimatedDurationSec = useMemo(
-        () => estimateTotalDurationSec(themes, settings, videoDurations, hiddenKeySet, favoriteKeySet),
-        [themes, settings, videoDurations, hiddenKeySet, favoriteKeySet]
+        () =>
+            estimateTotalDurationSec(
+                themes,
+                settings,
+                videoDurations,
+                hiddenKeySet,
+                favoriteKeySet,
+                mediaCoords
+            ),
+        [themes, settings, videoDurations, hiddenKeySet, favoriteKeySet, mediaCoords]
     );
+
+    const handleFitDurationToMusic = useCallback(() => {
+        const t = getMessages(langRef.current).toasts;
+        const result = calculateFittedSlideDuration({
+            themes,
+            settings: settingsRef.current,
+            videoDurations,
+            totalAudioDurationSec,
+            hiddenKeys: hiddenKeySet,
+            favoriteKeys: favoriteKeySet,
+            mediaCoords,
+        });
+        if (result.status === 'noAudio') {
+            showToast(t.musicFitNoAudio);
+            return;
+        }
+        if (result.status === 'noPhotos') {
+            showToast(t.musicFitNoPhotos);
+            return;
+        }
+        if (result.status === 'tooShort') {
+            showToast(t.musicFitTooShort);
+            return;
+        }
+        updateSettings({ slideDuration: result.slideDurationSec });
+        const formatted = result.slideDurationSec.toFixed(1).replace('.', langRef.current === 'de' ? ',' : '.');
+        if (result.clamped === 'min') {
+            showToast(fmt(t.musicFitClampedMin, { value: formatted }));
+        } else if (result.clamped === 'max') {
+            showToast(fmt(t.musicFitClampedMax, { value: formatted }));
+        } else {
+            showToast(fmt(t.musicFitApplied, { value: formatted }));
+        }
+    }, [
+        favoriteKeySet,
+        fmt,
+        hiddenKeySet,
+        mediaCoords,
+        settingsRef,
+        showToast,
+        themes,
+        totalAudioDurationSec,
+        updateSettings,
+        videoDurations,
+    ]);
 
     // Prevent browser from opening accidentally dropped media files outside the dropzone
     useEffect(() => {
@@ -578,6 +644,8 @@ export default function App() {
                 themes={themes}
                 hiddenMediaKeys={hiddenMediaKeys}
                 audioFiles={audioFiles}
+                totalAudioDurationSec={totalAudioDurationSec}
+                gpsStats={gpsStats}
                 settings={settings}
                 zipProgress={zipProgress}
                 mediaCheck={mediaCheck}
@@ -607,6 +675,7 @@ export default function App() {
                 onExportZip={handleExportZip}
                 onExportFolderConfig={handleExportFolderConfig}
                 onImportFolderConfigFile={handleImportFolderConfigFile}
+                onFitDurationToMusic={handleFitDurationToMusic}
             />
 
             <TestPatternOverlay

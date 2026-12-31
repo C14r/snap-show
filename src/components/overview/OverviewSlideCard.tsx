@@ -5,11 +5,13 @@ import {
     CaretRightIcon,
     FilmStripIcon,
     FlagIcon,
+    MapTrifoldIcon,
     SparkleIcon,
     StackIcon,
     StarIcon,
 } from '@phosphor-icons/react';
 import { MediaRotation, SequenceSlide } from '@/types/player';
+import { formatDistanceKm } from '@/utils/geoUtils';
 import { cleanFilenameTitle } from '@/utils/mediaLoader';
 import { useI18n } from '@/i18n';
 import { ThumbImage } from '@/components/ui/ThumbImage';
@@ -135,18 +137,24 @@ export function OverviewSlideCard({
                         <SparkleIcon size={22} weight="duotone" className="text-[#f97316]" />
                     ) : slide.type === 'outro' ? (
                         <FlagIcon size={22} weight="duotone" className="text-[#f97316]" />
+                    ) : slide.type === 'map' ? (
+                        <MapTrifoldIcon size={22} weight="duotone" className="text-[#f97316]" />
                     ) : (
                         <StackIcon size={22} weight="duotone" className="text-[#a1a1aa]" />
                     )}
                     <span className="text-xs font-semibold text-white truncate max-w-full">
                         {slide.title || slide.themeTitle}
                     </span>
-                    <span className="text-[10px] text-[#8e8e98]">
+                    <span className="text-[10px] text-[#8e8e98] tabular-nums">
                         {slide.type === 'intro'
                             ? m.overview.introLabel
                             : slide.type === 'outro'
                               ? m.overview.outroLabel
-                              : m.overview.chapterLabel}
+                              : slide.type === 'map'
+                                ? slide.distanceKm
+                                    ? `${m.overview.mapLabel} · ${formatDistanceKm(slide.distanceKm)}`
+                                    : m.overview.mapLabel
+                                : m.overview.chapterLabel}
                     </span>
                 </div>
             )}

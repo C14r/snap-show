@@ -1,8 +1,11 @@
+import { GeoCoords } from '@/types/player';
+
 const EXIF_HEADER_SLICE_BYTES = 65536;
 
 export interface ExifInfo {
-    dateStr: string;
-    timestampMs: number;
+    dateStr?: string;
+    timestampMs?: number;
+    coords?: GeoCoords;
 }
 
 function readAscii(view: DataView, offset: number, length: number): string {
@@ -52,7 +55,8 @@ function findTagString(
     tiffStart: number,
     ifdOffset: number,
     littleEndian: boolean,
-    targetTag: number
+    targetTag: number,
+    minLength = 1
 ): string | null {
     const absIfd = tiffStart + ifdOffset;
     if (absIfd + 2 > view.byteLength) return null;
@@ -68,7 +72,7 @@ function findTagString(
         const type = view.getUint16(entryOffset + 2, littleEndian);
         const count = view.getUint32(entryOffset + 4, littleEndian);
         // ASCII string type = 2
-        if (type !== 2 || count < 10) return null;
+        if (type !== 2 || count < minLength) return null;
 
         const valueOffset =
             count <= 4 ? entryOffset + 8 : tiffStart + view.getUint32(entryOffset + 8, littleEndian);
@@ -100,6 +104,93 @@ function findTagUint32(
         return view.getUint32(entryOffset + 8, littleEndian);
     }
     return null;
+}
+
+function findTagRationalTriplet(
+    view: DataView,
+    tiffStart: number,
+    ifdOffset: number,
+    littleEndian: boolean,
+    targetTag: number
+): [number, number, number] | null {
+    const absIfd = tiffStart + ifdOffset;
+    if (absIfd + 2 > view.byteLength) return null;
+
+    const entryCount = view.getUint16(absIfd, littleEndian);
+    for (let i = 0; i < entryCount; i++) {
+        const entryOffset = absIfd + 2 + i * 12;
+        if (entryOffset + 12 > view.byteLength) return null;
+
+        const tag = view.getUint16(entryOffset, littleEndian);
+        if (tag !== targetTag) continue;
+
+        const type = view.getUint16(entryOffset + 2, littleEndian);
+        const count = view.getUint32(entryOffset + 4, littleEndian);
+        // RATIONAL (unsigned) = 5, SRATIONAL (signed) = 10
+        if ((type !== 5 && type !== 10) || count < 3) return null;
+
+        const valueOffset = tiffStart + view.getUint32(entryOffset + 8, littleEndian);
+        if (valueOffset + 24 > view.byteLength) return null;
+
+        const out: [number, number, number] = [0, 0, 0];
+        for (let j = 0; j < 3; j++) {
+            const pos = valueOffset + j * 8;
+            const num =
+                type === 10
+                    ? view.getInt32(pos, littleEndian)
+                    : view.getUint32(pos, littleEndian);
+            const den =
+                type === 10
+                    ? view.getInt32(pos + 4, littleEndian)
+                    : view.getUint32(pos + 4, littleEndian);
+            if (den === 0) return null;
+            out[j] = num / den;
+        }
+        return out;
+    }
+    return null;
+}
+
+function parseGpsCoordsFromIfd(
+    view: DataView,
+    tiffStart: number,
+    gpsIfdOffset: number,
+    littleEndian: boolean
+): GeoCoords | undefined {
+    const latDms = findTagRationalTriplet(view, tiffStart, gpsIfdOffset, littleEndian, 0x0002);
+    const lonDms = findTagRationalTriplet(view, tiffStart, gpsIfdOffset, littleEndian, 0x0004);
+    if (!latDms || !lonDms) return undefined;
+
+    const latRef = (
+        findTagString(view, tiffStart, gpsIfdOffset, littleEndian, 0x0001, 1) || ''
+    )
+        .trim()
+        .toUpperCase();
+    const lonRef = (
+        findTagString(view, tiffStart, gpsIfdOffset, littleEndian, 0x0003, 1) || ''
+    )
+        .trim()
+        .toUpperCase();
+
+    let lat = latDms[0] + latDms[1] / 60 + latDms[2] / 3600;
+    let lon = lonDms[0] + lonDms[1] / 60 + lonDms[2] / 3600;
+
+    if (latRef === 'S') lat = -lat;
+    if (lonRef === 'W') lon = -lon;
+
+    if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lon) ||
+        lat < -90 ||
+        lat > 90 ||
+        lon < -180 ||
+        lon > 180 ||
+        (Math.abs(lat) < 0.0001 && Math.abs(lon) < 0.0001)
+    ) {
+        return undefined;
+    }
+
+    return { lat, lon };
 }
 
 function parseExifInfoFromBuffer(buffer: ArrayBuffer): ExifInfo | null {
@@ -135,27 +226,70 @@ function parseExifInfoFromBuffer(buffer: ArrayBuffer): ExifInfo | null {
                 if (view.getUint16(tiffStart + 2, littleEndian) !== 0x002a) return null;
                 const firstIfdOffset = view.getUint32(tiffStart + 4, littleEndian);
 
+                let dateInfo: ExifInfo | null = null;
+
                 // Prefer ExifIFD (0x8769) -> DateTimeOriginal (0x9003)
                 const exifIfdOffset = findTagUint32(view, tiffStart, firstIfdOffset, littleEndian, 0x8769);
                 if (exifIfdOffset !== null) {
-                    const origDate = findTagString(view, tiffStart, exifIfdOffset, littleEndian, 0x9003);
+                    const origDate = findTagString(
+                        view,
+                        tiffStart,
+                        exifIfdOffset,
+                        littleEndian,
+                        0x9003,
+                        10
+                    );
                     if (origDate) {
-                        const info = parseExifDateString(origDate);
-                        if (info) return info;
+                        dateInfo = parseExifDateString(origDate);
                     }
-                    const digitized = findTagString(view, tiffStart, exifIfdOffset, littleEndian, 0x9004);
-                    if (digitized) {
-                        const info = parseExifDateString(digitized);
-                        if (info) return info;
+                    if (!dateInfo) {
+                        const digitized = findTagString(
+                            view,
+                            tiffStart,
+                            exifIfdOffset,
+                            littleEndian,
+                            0x9004,
+                            10
+                        );
+                        if (digitized) {
+                            dateInfo = parseExifDateString(digitized);
+                        }
                     }
                 }
 
                 // Fallback to IFD0 DateTime (0x0132)
-                const modified = findTagString(view, tiffStart, firstIfdOffset, littleEndian, 0x0132);
-                if (modified) {
-                    return parseExifDateString(modified);
+                if (!dateInfo) {
+                    const modified = findTagString(
+                        view,
+                        tiffStart,
+                        firstIfdOffset,
+                        littleEndian,
+                        0x0132,
+                        10
+                    );
+                    if (modified) {
+                        dateInfo = parseExifDateString(modified);
+                    }
                 }
-                return null;
+
+                // Read GPS IFD (0x8825) coordinates if present
+                const gpsIfdOffset = findTagUint32(
+                    view,
+                    tiffStart,
+                    firstIfdOffset,
+                    littleEndian,
+                    0x8825
+                );
+                const coords =
+                    gpsIfdOffset !== null
+                        ? parseGpsCoordsFromIfd(view, tiffStart, gpsIfdOffset, littleEndian)
+                        : undefined;
+
+                if (!dateInfo && !coords) return null;
+                return {
+                    ...(dateInfo ?? {}),
+                    ...(coords ? { coords } : {}),
+                };
             }
         }
 
@@ -181,5 +315,5 @@ export async function readExifInfoFromFile(file: File): Promise<ExifInfo | null>
 
 export async function readExifDateFromFile(file: File): Promise<string | null> {
     const info = await readExifInfoFromFile(file);
-    return info ? info.dateStr : null;
+    return info?.dateStr ?? null;
 }

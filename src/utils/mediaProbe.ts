@@ -1,12 +1,37 @@
 import { RefObject } from 'react';
 import { Lang, formatExifTimestampForLang } from '@/i18n';
-import { ThemeGroup } from '@/types/player';
+import { AudioTrack, GeoCoords, ThemeGroup } from '@/types/player';
 import { readExifInfoFromFile } from '@/utils/exifDate';
 import { probeVideoDuration } from '@/utils/mediaLoader';
 
 const VIDEO_PROBE_CONCURRENCY = 2;
+const AUDIO_PROBE_CONCURRENCY = 2;
 const EXIF_PROBE_CONCURRENCY = 4;
 const EXIF_BATCH_SIZE = 16;
+
+function probeAudioDuration(url: string, timeoutMs = 6000): Promise<number | null> {
+    return new Promise((resolve) => {
+        const audio = new Audio();
+        let settled = false;
+        const finish = (value: number | null) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            audio.onloadedmetadata = null;
+            audio.onerror = null;
+            audio.src = '';
+            resolve(value);
+        };
+        const timer = window.setTimeout(() => finish(null), timeoutMs);
+        audio.preload = 'metadata';
+        audio.onloadedmetadata = () => {
+            const dur = audio.duration;
+            finish(Number.isFinite(dur) && dur > 0 ? dur : null);
+        };
+        audio.onerror = () => finish(null);
+        audio.src = url;
+    });
+}
 
 async function runWithConcurrency<T>(
     items: T[],
@@ -29,20 +54,26 @@ async function runWithConcurrency<T>(
 
 export function startMediaMetadataProbing({
     themes,
+    audioFiles,
     runId,
     isStale,
     langRef,
     mediaTimestampsRef,
     onVideoDuration,
+    onAudioDuration,
     onMediaDatesBatch,
+    onMediaCoordsBatch,
 }: {
     themes: ThemeGroup[];
+    audioFiles?: AudioTrack[];
     runId: number;
     isStale: (id: number) => boolean;
     langRef: RefObject<Lang>;
     mediaTimestampsRef: RefObject<Record<string, number>>;
     onVideoDuration: (key: string, durationSec: number) => void;
+    onAudioDuration?: (key: string, durationSec: number) => void;
     onMediaDatesBatch: (batch: Record<string, string>) => void;
+    onMediaCoordsBatch?: (batch: Record<string, GeoCoords>) => void;
 }): void {
     const cancelled = () => isStale(runId);
 
@@ -55,19 +86,37 @@ export function startMediaMetadataProbing({
         });
     }
 
+    if (audioFiles && audioFiles.length > 0 && onAudioDuration) {
+        void runWithConcurrency(audioFiles, AUDIO_PROBE_CONCURRENCY, cancelled, async (track) => {
+            const dur = await probeAudioDuration(track.url);
+            if (cancelled() || dur === null) return;
+            onAudioDuration(track.relativePath || track.name, dur);
+        });
+    }
+
     const imageItems = themes.flatMap((t) =>
         t.items.filter((i) => i.type === 'image' && i.file)
     );
     if (imageItems.length > 0) {
-        let pendingBatch: Record<string, string> = {};
-        let pendingCount = 0;
+        let pendingDates: Record<string, string> = {};
+        let pendingDatesCount = 0;
+        let pendingCoords: Record<string, GeoCoords> = {};
+        let pendingCoordsCount = 0;
 
         const flushBatch = () => {
-            if (pendingCount === 0 || cancelled()) return;
-            const out = pendingBatch;
-            pendingBatch = {};
-            pendingCount = 0;
-            onMediaDatesBatch(out);
+            if (cancelled()) return;
+            if (pendingDatesCount > 0) {
+                const out = pendingDates;
+                pendingDates = {};
+                pendingDatesCount = 0;
+                onMediaDatesBatch(out);
+            }
+            if (pendingCoordsCount > 0 && onMediaCoordsBatch) {
+                const out = pendingCoords;
+                pendingCoords = {};
+                pendingCoordsCount = 0;
+                onMediaCoordsBatch(out);
+            }
         };
 
         void runWithConcurrency(
@@ -78,13 +127,22 @@ export function startMediaMetadataProbing({
                 if (!item.file) return;
                 const info = await readExifInfoFromFile(item.file);
                 if (cancelled() || !info) return;
-                pendingBatch[item.key] = formatExifTimestampForLang(
-                    info.timestampMs,
-                    langRef.current
-                );
-                mediaTimestampsRef.current[item.key] = info.timestampMs;
-                pendingCount += 1;
-                if (pendingCount >= EXIF_BATCH_SIZE) {
+                if (info.timestampMs !== undefined) {
+                    pendingDates[item.key] = formatExifTimestampForLang(
+                        info.timestampMs,
+                        langRef.current
+                    );
+                    mediaTimestampsRef.current[item.key] = info.timestampMs;
+                    pendingDatesCount += 1;
+                }
+                if (info.coords && onMediaCoordsBatch) {
+                    pendingCoords[item.key] = info.coords;
+                    pendingCoordsCount += 1;
+                }
+                if (
+                    pendingDatesCount >= EXIF_BATCH_SIZE ||
+                    pendingCoordsCount >= EXIF_BATCH_SIZE
+                ) {
                     flushBatch();
                 }
             }

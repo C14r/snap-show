@@ -144,6 +144,7 @@ export function PresenterView() {
         if (slide.type === 'intro') return slide.title || p.introLabel;
         if (slide.type === 'outro') return slide.title || p.outroLabel;
         if (slide.type === 'title') return slide.title || slide.themeTitle || p.chapterLabel;
+        if (slide.type === 'map') return slide.title || p.mapLabel;
         return slide.name || slide.themeTitle || p.slideFallback;
     };
 

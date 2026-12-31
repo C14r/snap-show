@@ -1,21 +1,38 @@
+import { ClockCountdownIcon } from '@phosphor-icons/react';
 import { formatPercentForLang, formatTrackCountForLang, useI18n } from '@/i18n';
 import { PlayerSettings, VideoAudioMode } from '@/types/player';
 import { RangeField, SelectField, ToggleRow } from '@/components/ui/FormControls';
 
+function formatTotalAudioDuration(sec: number): string {
+    const total = Math.max(0, Math.round(sec));
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const rem = total % 60;
+    if (hrs > 0) {
+        return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+    return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
 interface AudioTabProps {
     audioTrackCount: number;
+    totalAudioDurationSec: number;
     totalVideos: number;
     settings: PlayerSettings;
     onUpdateSettings: (patch: Partial<PlayerSettings>) => void;
+    onFitDurationToMusic: () => void;
 }
 
 export function AudioTab({
     audioTrackCount,
+    totalAudioDurationSec,
     totalVideos,
     settings,
     onUpdateSettings,
+    onFitDurationToMusic,
 }: AudioTabProps) {
     const { lang, m, fmt } = useI18n();
+    const hasMeasuredDuration = audioTrackCount > 0 && totalAudioDurationSec > 0;
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
@@ -26,6 +43,10 @@ export function AudioTab({
                     </h3>
                     <span className="text-xs text-[#a1a1aa] tabular-nums">
                         {formatTrackCountForLang(audioTrackCount, lang)}
+                        {audioTrackCount > 0 &&
+                            (hasMeasuredDuration
+                                ? ` · ${formatTotalAudioDuration(totalAudioDurationSec)}`
+                                : ` · ${m.audio.musicProbing}`)}
                     </span>
                 </div>
                 <RangeField
@@ -53,6 +74,35 @@ export function AudioTab({
                     checked={settings.audioFade}
                     onChange={(audioFade) => onUpdateSettings({ audioFade })}
                 />
+
+                <div className="pt-3 border-t border-[#2a2a30] flex flex-col gap-3">
+                    <button
+                        type="button"
+                        disabled={!hasMeasuredDuration}
+                        onClick={onFitDurationToMusic}
+                        className="w-full h-10 px-3.5 rounded-lg bg-[#0f0f12] hover:bg-[#23232a] border border-[#2a2a30] text-sm font-medium text-[#f4f4f5] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                        <ClockCountdownIcon
+                            size={16}
+                            weight="duotone"
+                            className="text-[#f97316] shrink-0"
+                        />
+                        <span>{m.audio.fitToMusicButton}</span>
+                    </button>
+                    <p className="text-xs text-[#8e8e98] leading-relaxed">
+                        {m.audio.fitToMusicHint}
+                    </p>
+                    <ToggleRow
+                        label={m.audio.beatSyncToggle}
+                        checked={settings.beatSyncEnabled}
+                        onChange={(beatSyncEnabled) => onUpdateSettings({ beatSyncEnabled })}
+                        className="pt-2 border-t border-[#2a2a30]"
+                    />
+                    <p className="text-xs text-[#8e8e98] leading-relaxed -mt-1.5">
+                        {m.audio.beatSyncHint}
+                    </p>
+                </div>
+
                 <p className="text-xs text-[#8e8e98] pt-2 border-t border-[#2a2a30] leading-relaxed">
                     {m.audio.folderHint}
                 </p>

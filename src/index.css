@@ -151,6 +151,54 @@
     .slide-layer.ken-burns-out.is-active .slide-img {
         animation: none !important;
     }
+
+    .route-draw-path {
+        animation: none !important;
+        stroke-dashoffset: 0 !important;
+    }
+
+    .route-pin-pulse {
+        animation: none !important;
+        opacity: 0 !important;
+    }
+}
+
+/* ---------- Offline-Routenkarte ---------- */
+@keyframes routeDrawIn {
+    from {
+        stroke-dashoffset: 1;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes routePinPulse {
+    0% {
+        transform: scale(1);
+        opacity: 0.55;
+    }
+    100% {
+        transform: scale(2.8);
+        opacity: 0;
+    }
+}
+
+.route-draw-path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: routeDrawIn var(--route-draw-duration, 2.2s) cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
+}
+
+.route-pin-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: routePinPulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.stage-paused .route-draw-path,
+.stage-paused .route-pin-pulse {
+    animation-play-state: paused !important;
 }
 
 /* ---------- Feine Scrollbar für das Setup-Panel ---------- */

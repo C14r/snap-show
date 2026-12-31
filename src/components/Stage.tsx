@@ -3,6 +3,7 @@ import { MediaRotation, PlayerSettings, SequenceSlide } from '@/types/player';
 import { getActiveTitleColors, getTitleFontConfig } from '@/utils/designPresets';
 import { formatMediaCountForLang, useI18n } from '@/i18n';
 import { useStageGestures } from '@/hooks/useStageGestures';
+import { RouteMapSlide } from '@/components/stage/RouteMapSlide';
 import { TitleCardSlide } from '@/components/stage/TitleCardSlide';
 import { MediaSlideContent } from '@/components/stage/MediaSlideContent';
 
@@ -275,6 +276,25 @@ export const Stage = memo(function Stage({
                     fontConfig={getTitleFontConfig(settings.titleFont)}
                     colors={getActiveTitleColors(settings)}
                     variant="stage"
+                />
+            );
+        }
+
+        if (item.type === 'map' && item.fromCoords && item.toCoords) {
+            return (
+                <RouteMapSlide
+                    fromCoords={item.fromCoords}
+                    toCoords={item.toCoords}
+                    fromLabel={item.fromLabel || ''}
+                    toLabel={item.toLabel || item.themeTitle}
+                    visitedCoords={item.visitedCoords}
+                    distanceKm={item.distanceKm}
+                    showDistance={settings.routeMapShowDistance}
+                    durationSec={settings.routeMapDuration}
+                    fontConfig={getTitleFontConfig(settings.titleFont)}
+                    colors={getActiveTitleColors(settings)}
+                    variant="stage"
+                    animateKey={layer.id}
                 />
             );
         }

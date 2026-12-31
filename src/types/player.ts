@@ -10,6 +10,11 @@ export type MediaFrameStyle = 'none' | 'gallery';
 export type TitleFontStyle = 'modern' | 'serif' | 'condensed' | 'mono';
 export type MediaSortMode = 'name' | 'date';
 
+export interface GeoCoords {
+    lat: number;
+    lon: number;
+}
+
 export interface TitleStyleColorConfig {
     accentColor: string;
     textColor: string;
@@ -86,6 +91,10 @@ export interface PlayerSettings {
     contrastPct: number;
     autoSaveFolderConfig: boolean;
     autoOpenPresenterOnExtended: boolean;
+    beatSyncEnabled: boolean;
+    routeMapsEnabled: boolean;
+    routeMapDuration: number;
+    routeMapShowDistance: boolean;
     titlePresetId?: string;
     mediaPresetId?: string;
 }
@@ -124,7 +133,7 @@ export interface ZipProgress {
 
 export interface SequenceSlide {
     slideKey: string;
-    type: 'intro' | 'title' | 'image' | 'video' | 'outro';
+    type: 'intro' | 'title' | 'image' | 'video' | 'map' | 'outro';
     title?: string;
     subtitle?: string;
     url?: string;
@@ -140,6 +149,12 @@ export interface SequenceSlide {
     mediaNumber?: number;
     mediaTotal?: number;
     exifDate?: string;
+    fromCoords?: GeoCoords;
+    toCoords?: GeoCoords;
+    fromLabel?: string;
+    toLabel?: string;
+    distanceKm?: number;
+    visitedCoords?: GeoCoords[];
     durationMs: number;
 }
 
@@ -214,6 +229,10 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     contrastPct: 100,
     autoSaveFolderConfig: true,
     autoOpenPresenterOnExtended: false,
+    beatSyncEnabled: false,
+    routeMapsEnabled: false,
+    routeMapDuration: 5,
+    routeMapShowDistance: true,
     titlePresetId: 'title_kino_accent',
     mediaPresetId: undefined,
 };

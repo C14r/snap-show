@@ -3,14 +3,25 @@ import { formatSecondsForLang, useI18n } from '@/i18n';
 import { MediaSortMode, PlayerSettings, SlideShuffleMode } from '@/types/player';
 import { RangeField, SelectField, TextField, ToggleRow } from '@/components/ui/FormControls';
 
+export interface GpsDetectionStats {
+    chaptersWithGps: number;
+    totalActiveChapters: number;
+}
+
 interface SlidesTabProps {
     settings: PlayerSettings;
+    gpsStats: GpsDetectionStats;
     onUpdateSettings: (patch: Partial<PlayerSettings>) => void;
     onReshuffleSlides: () => void;
 }
 
-export function SlidesTab({ settings, onUpdateSettings, onReshuffleSlides }: SlidesTabProps) {
-    const { lang, m } = useI18n();
+export function SlidesTab({
+    settings,
+    gpsStats,
+    onUpdateSettings,
+    onReshuffleSlides,
+}: SlidesTabProps) {
+    const { lang, m, fmt } = useI18n();
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
@@ -75,6 +86,49 @@ export function SlidesTab({ settings, onUpdateSettings, onReshuffleSlides }: Sli
                         checked={settings.titleCount}
                         onChange={(titleCount) => onUpdateSettings({ titleCount })}
                     />
+                </section>
+
+                <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-3.5">
+                    <h3 className="text-[0.95rem] font-semibold text-[#f4f4f5]">
+                        {m.slides.routeMapSectionTitle}
+                    </h3>
+                    <ToggleRow
+                        label={m.slides.routeMapToggle}
+                        checked={settings.routeMapsEnabled}
+                        onChange={(routeMapsEnabled) => onUpdateSettings({ routeMapsEnabled })}
+                    />
+                    <RangeField
+                        id="opt-route-map-duration"
+                        label={m.slides.routeMapDurationLabel}
+                        valueLabel={formatSecondsForLang(settings.routeMapDuration, lang)}
+                        min={3}
+                        max={10}
+                        step={0.5}
+                        value={settings.routeMapDuration}
+                        onChange={(routeMapDuration) => onUpdateSettings({ routeMapDuration })}
+                    />
+                    <ToggleRow
+                        label={m.slides.routeMapShowDistance}
+                        checked={settings.routeMapShowDistance}
+                        onChange={(routeMapShowDistance) =>
+                            onUpdateSettings({ routeMapShowDistance })
+                        }
+                    />
+                    {settings.slideShuffle === 'all' && (
+                        <p className="text-xs text-[#fbbf24] leading-relaxed">
+                            {m.slides.routeMapShuffleNote}
+                        </p>
+                    )}
+                    {gpsStats.totalActiveChapters > 0 && (
+                        <p className="text-xs text-[#8e8e98] pt-2 border-t border-[#2a2a30] tabular-nums leading-relaxed">
+                            {gpsStats.chaptersWithGps > 0
+                                ? fmt(m.slides.routeMapDetected, {
+                                      withGps: gpsStats.chaptersWithGps,
+                                      total: gpsStats.totalActiveChapters,
+                                  })
+                                : m.slides.routeMapNone}
+                        </p>
+                    )}
                 </section>
             </div>
 

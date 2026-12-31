@@ -96,6 +96,7 @@ export function usePresenterHost({
             titleStyle: settings.titleStyle,
             titleFont: settings.titleFont,
             titleColors,
+            routeMapShowDistance: settings.routeMapShowDistance,
             updatedAt: Date.now(),
         }),
         [
@@ -108,6 +109,7 @@ export function usePresenterHost({
             settings.showLoop,
             settings.titleStyle,
             settings.titleFont,
+            settings.routeMapShowDistance,
             titleColors,
             progressPct,
             overallProgressPct,
@@ -195,6 +197,7 @@ export function usePresenterHost({
         snapshot.titleFont,
         snapshot.titleColors.accentColor,
         snapshot.titleColors.textColor,
+        snapshot.routeMapShowDistance ? 1 : 0,
     ].join('|');
 
     useEffect(() => {
