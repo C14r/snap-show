@@ -1,7 +1,7 @@
 import { ShuffleIcon } from '@phosphor-icons/react';
 import { formatSecondsForLang, useI18n } from '@/i18n';
 import { MediaSortMode, PlayerSettings, SlideShuffleMode } from '@/types/player';
-import { RangeField, SelectField, ToggleRow } from '@/components/ui/FormControls';
+import { RangeField, SelectField, TextField, ToggleRow } from '@/components/ui/FormControls';
 
 interface SlidesTabProps {
     settings: PlayerSettings;
@@ -25,32 +25,20 @@ export function SlidesTab({ settings, onUpdateSettings, onReshuffleSlides }: Sli
                         checked={settings.introEnabled}
                         onChange={(introEnabled) => onUpdateSettings({ introEnabled })}
                     />
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor="opt-intro-title" className="text-xs font-medium text-[#a1a1aa]">
-                            {m.slides.mainTitleLabel}
-                        </label>
-                        <input
-                            id="opt-intro-title"
-                            type="text"
-                            value={settings.introTitle}
-                            placeholder={m.slides.mainTitlePlaceholder}
-                            onChange={(e) => onUpdateSettings({ introTitle: e.target.value })}
-                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
-                        />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor="opt-intro-subtitle" className="text-xs font-medium text-[#a1a1aa]">
-                            {m.slides.subtitleLabel}
-                        </label>
-                        <input
-                            id="opt-intro-subtitle"
-                            type="text"
-                            value={settings.introSubtitle}
-                            placeholder={m.slides.introSubtitlePlaceholder}
-                            onChange={(e) => onUpdateSettings({ introSubtitle: e.target.value })}
-                            className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
-                        />
-                    </div>
+                    <TextField
+                        id="opt-intro-title"
+                        label={m.slides.mainTitleLabel}
+                        value={settings.introTitle}
+                        placeholder={m.slides.mainTitlePlaceholder}
+                        onChange={(introTitle) => onUpdateSettings({ introTitle })}
+                    />
+                    <TextField
+                        id="opt-intro-subtitle"
+                        label={m.slides.subtitleLabel}
+                        value={settings.introSubtitle}
+                        placeholder={m.slides.introSubtitlePlaceholder}
+                        onChange={(introSubtitle) => onUpdateSettings({ introSubtitle })}
+                    />
                     <RangeField
                         id="opt-intro-duration"
                         label={m.slides.introDurationLabel}
@@ -100,32 +88,20 @@ export function SlidesTab({ settings, onUpdateSettings, onReshuffleSlides }: Sli
                     checked={settings.outroEnabled}
                     onChange={(outroEnabled) => onUpdateSettings({ outroEnabled })}
                 />
-                <div className="flex flex-col gap-1.5">
-                    <label htmlFor="opt-outro-title" className="text-xs font-medium text-[#a1a1aa]">
-                        {m.slides.outroTitleLabel}
-                    </label>
-                    <input
-                        id="opt-outro-title"
-                        type="text"
-                        value={settings.outroTitle}
-                        placeholder={m.slides.outroTitlePlaceholder}
-                        onChange={(e) => onUpdateSettings({ outroTitle: e.target.value })}
-                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
-                    />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                    <label htmlFor="opt-outro-subtitle" className="text-xs font-medium text-[#a1a1aa]">
-                        {m.slides.subtitleLabel}
-                    </label>
-                    <input
-                        id="opt-outro-subtitle"
-                        type="text"
-                        value={settings.outroSubtitle}
-                        placeholder={m.slides.outroSubtitlePlaceholder}
-                        onChange={(e) => onUpdateSettings({ outroSubtitle: e.target.value })}
-                        className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
-                    />
-                </div>
+                <TextField
+                    id="opt-outro-title"
+                    label={m.slides.outroTitleLabel}
+                    value={settings.outroTitle}
+                    placeholder={m.slides.outroTitlePlaceholder}
+                    onChange={(outroTitle) => onUpdateSettings({ outroTitle })}
+                />
+                <TextField
+                    id="opt-outro-subtitle"
+                    label={m.slides.subtitleLabel}
+                    value={settings.outroSubtitle}
+                    placeholder={m.slides.outroSubtitlePlaceholder}
+                    onChange={(outroSubtitle) => onUpdateSettings({ outroSubtitle })}
+                />
                 <RangeField
                     id="opt-outro-duration"
                     label={m.slides.outroDurationLabel}

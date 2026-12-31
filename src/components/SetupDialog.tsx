@@ -33,6 +33,7 @@ import { ControlTab } from '@/components/setup/ControlTab';
 import { DesignTab } from '@/components/setup/DesignTab';
 import { MediaTab } from '@/components/setup/MediaTab';
 import { SlidesTab } from '@/components/setup/SlidesTab';
+import { getActiveThemes } from '@/utils/sequenceBuilder';
 
 export type SetupTab = 'media' | 'slides' | 'design' | 'audio' | 'control' | 'help';
 
@@ -167,7 +168,7 @@ export function SetupDialog({
     );
     const totalMedia = totalPhotos + totalVideos;
 
-    const activeThemes = themes.filter((t) => t.enabled && t.items.length > 0);
+    const activeThemes = getActiveThemes(themes);
     const activePhotos = activeThemes.reduce(
         (sum, t) => sum + t.items.filter((i) => i.type === 'image' && !hiddenSet.has(i.key)).length,
         0

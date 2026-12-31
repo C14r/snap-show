@@ -1,9 +1,9 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Lang, formatRemainingTimeForLang, formatTemplate, getMessages } from '@/i18n';
+import { Lang, formatTemplate, getMessages } from '@/i18n';
 import { PlayerSettings, SequenceSlide, ThemeGroup } from '@/types/player';
-import { buildSequence, findPreservedSlideIndex } from '@/utils/mediaLoader';
-
-const AUTO_HIDE_DELAY_MS = 2800;
+import { useAutoHideControls } from '@/hooks/useAutoHideControls';
+import { buildSequence, findPreservedSlideIndex } from '@/utils/sequenceBuilder';
+import { calculateOverallProgress, getUpcomingSlides } from '@/utils/sequenceProgress';
 
 interface AudioController {
     setPlaybackState: (
@@ -40,6 +40,13 @@ interface UsePlaybackEngineOptions {
     onShowSetup: () => void;
 }
 
+export interface BuildSequenceOverrides {
+    shuffleSeed?: number;
+    hiddenKeys?: string[];
+    favoriteKeys?: string[];
+    chapterMediaOrders?: Record<string, string[]>;
+}
+
 export function usePlaybackEngine({
     settings,
     settingsRef,
@@ -67,8 +74,6 @@ export function usePlaybackEngine({
     const [isStandby, setIsStandby] = useState<boolean>(false);
     const [showEnded, setShowEnded] = useState<boolean>(false);
     const [isBlackout, setIsBlackout] = useState<boolean>(false);
-    const [controlsVisible, setControlsVisible] = useState<boolean>(false);
-    const [cursorHidden, setCursorHidden] = useState<boolean>(false);
     const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
     const [progressPct, setProgressPct] = useState<number>(0);
 
@@ -77,9 +82,7 @@ export function usePlaybackEngine({
     const slideStartedAtRef = useRef<number>(0);
     const slideRemainingMsRef = useRef<number>(0);
     const currentDurationMsRef = useRef<number>(6000);
-    const hideControlsTimerRef = useRef<number | null>(null);
     const wasPlayingBeforeBlackoutRef = useRef<boolean>(false);
-    const mobileMenuOpenRef = useRef(false);
 
     const sequenceRef = useRef(sequence);
     const currentIndexRef = useRef(currentIndex);
@@ -89,7 +92,6 @@ export function usePlaybackEngine({
     const isStartedRef = useRef(isStarted);
     const isBlackoutRef = useRef(isBlackout);
     const shuffleSeedRef = useRef(shuffleSeed);
-    const controlsVisibleRef = useRef(controlsVisible);
 
     sequenceRef.current = sequence;
     currentIndexRef.current = currentIndex;
@@ -99,71 +101,57 @@ export function usePlaybackEngine({
     isStartedRef.current = isStarted;
     isBlackoutRef.current = isBlackout;
     shuffleSeedRef.current = shuffleSeed;
-    controlsVisibleRef.current = controlsVisible;
+
+    const autoHide = useAutoHideControls({
+        isStartedRef,
+        setupOpenRef,
+        overviewOpenRef,
+    });
+    const { showControlsTemporarily, setControlsVisibleSync, resetControls } = autoHide;
 
     const currentSlide =
         currentIndex >= 0 && currentIndex < sequence.length ? sequence[currentIndex] : null;
 
-    const upcomingSlides = useMemo(() => {
-        if (!sequence.length || currentIndex < 0) return [];
-        const list: SequenceSlide[] = [];
-        for (let step = 1; step <= 3; step += 1) {
-            if (sequence.length <= step && step > 1) break;
-            const idx = (currentIndex + step) % sequence.length;
-            if (idx !== currentIndex) {
-                list.push(sequence[idx]);
-            }
-        }
-        return list;
-    }, [sequence, currentIndex]);
+    const upcomingSlides = useMemo(
+        () => getUpcomingSlides(sequence, currentIndex, 3),
+        [sequence, currentIndex]
+    );
 
-    const overallProgress = useMemo(() => {
-        if (!sequence.length || currentIndex < 0) {
-            return { pct: 0, label: '' };
-        }
-        const getSlideSec = (s: SequenceSlide) => {
-            if (s.type === 'video') {
-                const known = videoDurations[s.slideKey] ?? s.durationSec;
-                const raw = known && Number.isFinite(known) && known > 0 ? known : 15;
-                return settings.videoMaxDuration > 0
-                    ? Math.min(raw, settings.videoMaxDuration)
-                    : raw;
-            }
-            return s.durationMs / 1000;
-        };
+    const overallProgress = useMemo(
+        () =>
+            calculateOverallProgress({
+                sequence,
+                currentIndex,
+                videoDurations,
+                videoMaxDuration: settings.videoMaxDuration,
+                progressPct,
+                lang,
+            }),
+        [sequence, currentIndex, videoDurations, settings.videoMaxDuration, progressPct, lang]
+    );
 
-        let totalSec = 0;
-        let elapsedBefore = 0;
-        let mediaCount = 0;
-        let currentMediaPos = 0;
-
-        for (let i = 0; i < sequence.length; i++) {
-            const s = sequence[i];
-            const sec = getSlideSec(s);
-            totalSec += sec;
-            if (i < currentIndex) elapsedBefore += sec;
-            if (s.type === 'image' || s.type === 'video') {
-                mediaCount += 1;
-                if (i <= currentIndex) currentMediaPos = mediaCount;
-            }
-        }
-
-        const activeSec = getSlideSec(sequence[currentIndex]);
-        const elapsedSec =
-            elapsedBefore + activeSec * (Math.max(0, Math.min(100, progressPct)) / 100);
-        const remainingSec = Math.max(0, totalSec - elapsedSec);
-        const pct = totalSec > 0 ? Math.min(100, (elapsedSec / totalSec) * 100) : 0;
-
-        const parts: string[] = [];
-        if (mediaCount > 0 && currentMediaPos > 0) {
-            parts.push(`${currentMediaPos} / ${mediaCount}`);
-        }
-        if (remainingSec >= 1) {
-            parts.push(formatRemainingTimeForLang(remainingSec, lang));
-        }
-
-        return { pct, label: parts.join(' · ') };
-    }, [sequence, currentIndex, videoDurations, settings.videoMaxDuration, progressPct, lang]);
+    const buildCurrentSequence = useCallback(
+        (overrides?: BuildSequenceOverrides) =>
+            buildSequence(
+                themesRef.current,
+                settingsRef.current,
+                new Set(overrides?.hiddenKeys ?? hiddenMediaKeysRef.current),
+                overrides?.shuffleSeed ?? shuffleSeedRef.current,
+                mediaTimestampsRef.current,
+                new Set(overrides?.favoriteKeys ?? favoriteMediaKeysRef.current),
+                overrides?.chapterMediaOrders ?? chapterMediaOrdersRef.current,
+                langRef.current
+            ),
+        [
+            chapterMediaOrdersRef,
+            favoriteMediaKeysRef,
+            hiddenMediaKeysRef,
+            langRef,
+            mediaTimestampsRef,
+            settingsRef,
+            themesRef,
+        ]
+    );
 
     const clearSlideTimers = useCallback(() => {
         if (slideTimerRef.current !== null) {
@@ -176,17 +164,8 @@ export function usePlaybackEngine({
         }
     }, []);
 
-    // Cleanup timers on unmount
-    useEffect(() => {
-        return () => {
-            clearSlideTimers();
-            if (hideControlsTimerRef.current !== null) {
-                window.clearTimeout(hideControlsTimerRef.current);
-            }
-        };
-    }, [clearSlideTimers]);
+    useEffect(() => clearSlideTimers, [clearSlideTimers]);
 
-    // Track fullscreen changes
     useEffect(() => {
         const handleFsChange = () => {
             setIsFullscreen(Boolean(document.fullscreenElement));
@@ -195,83 +174,6 @@ export function usePlaybackEngine({
         return () => document.removeEventListener('fullscreenchange', handleFsChange);
     }, []);
 
-    const showControlsTemporarily = useCallback(() => {
-        if (!isStartedRef.current) return;
-        setControlsVisible(true);
-        controlsVisibleRef.current = true;
-        setCursorHidden(false);
-        if (hideControlsTimerRef.current !== null) {
-            window.clearTimeout(hideControlsTimerRef.current);
-            hideControlsTimerRef.current = null;
-        }
-        if (mobileMenuOpenRef.current) return;
-        hideControlsTimerRef.current = window.setTimeout(() => {
-            if (!setupOpenRef.current && !overviewOpenRef.current && !mobileMenuOpenRef.current) {
-                setControlsVisible(false);
-                controlsVisibleRef.current = false;
-                setCursorHidden(true);
-            }
-        }, AUTO_HIDE_DELAY_MS);
-    }, [overviewOpenRef, setupOpenRef]);
-
-    const hideControlsImmediately = useCallback(() => {
-        if (mobileMenuOpenRef.current) return;
-        if (hideControlsTimerRef.current !== null) {
-            window.clearTimeout(hideControlsTimerRef.current);
-            hideControlsTimerRef.current = null;
-        }
-        setControlsVisible(false);
-        controlsVisibleRef.current = false;
-        setCursorHidden(true);
-    }, []);
-
-    const handleToggleControls = useCallback(() => {
-        if (!isStartedRef.current) return;
-        if (controlsVisibleRef.current) {
-            hideControlsImmediately();
-        } else {
-            showControlsTemporarily();
-        }
-    }, [hideControlsImmediately, showControlsTemporarily]);
-
-    const handleControlsMenuOpenChange = useCallback(
-        (open: boolean) => {
-            mobileMenuOpenRef.current = open;
-            if (open) {
-                if (hideControlsTimerRef.current !== null) {
-                    window.clearTimeout(hideControlsTimerRef.current);
-                    hideControlsTimerRef.current = null;
-                }
-                setControlsVisible(true);
-                controlsVisibleRef.current = true;
-                setCursorHidden(false);
-            } else {
-                showControlsTemporarily();
-            }
-        },
-        [showControlsTemporarily]
-    );
-
-    useEffect(() => {
-        const onMove = (e: MouseEvent) => {
-            if (e.movementX === 0 && e.movementY === 0) return;
-            showControlsTemporarily();
-        };
-        const onTouchStart = (e: TouchEvent) => {
-            const target = e.target as HTMLElement | null;
-            if (controlsVisibleRef.current && target?.closest('footer[data-control-bar="true"]')) {
-                showControlsTemporarily();
-            }
-        };
-        window.addEventListener('mousemove', onMove, { passive: true });
-        window.addEventListener('touchstart', onTouchStart, { passive: true });
-        return () => {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('touchstart', onTouchStart);
-        };
-    }, [showControlsTemporarily]);
-
-    // Single shared helper for ending a non-looping presentation (DRY)
     const finishPresentation = useCallback(() => {
         isPlayingRef.current = false;
         setIsPlaying(false);
@@ -287,29 +189,27 @@ export function usePlaybackEngine({
         }
     }, [audio, clearSlideTimers, langRef, settingsRef, showToast]);
 
+    // Unified slide timer & progress scheduler (also fixes pause/resume respecting showLoop === false)
     const scheduleSlideAdvance = useCallback(
-        (durationMs: number, resetProgress = true) => {
+        (durationMs: number, options?: { resetProgress?: boolean; fullDurationMs?: number }) => {
+            const resetProgress = options?.resetProgress ?? true;
+            const fullDuration = Math.max(options?.fullDurationMs ?? currentDurationMsRef.current, 100);
             clearSlideTimers();
-            currentDurationMsRef.current = durationMs;
+            currentDurationMsRef.current = options?.fullDurationMs ?? durationMs;
             slideRemainingMsRef.current = durationMs;
 
-            if (resetProgress) {
-                setProgressPct(0);
+            const startProgress = resetProgress
+                ? 0
+                : Math.max(0, Math.min(100, (1 - durationMs / fullDuration) * 100));
+            const baseDuration = Math.max(durationMs, 100);
+
+            if (resetProgress || options?.fullDurationMs !== undefined) {
+                setProgressPct(startProgress);
             }
 
             if (!isPlayingRef.current) return;
 
-            const baseDuration = Math.max(durationMs, 100);
             slideStartedAtRef.current = Date.now();
-            const startProgress = resetProgress
-                ? 0
-                : Math.max(
-                      0,
-                      Math.min(
-                          100,
-                          (1 - durationMs / Math.max(currentDurationMsRef.current, 1)) * 100
-                      )
-                  );
 
             progressTimerRef.current = window.setInterval(() => {
                 if (!isPlayingRef.current) return;
@@ -339,8 +239,10 @@ export function usePlaybackEngine({
                     true
                 );
                 if (nextSlide.type !== 'video') {
-                    currentDurationMsRef.current = nextSlide.durationMs;
-                    scheduleSlideAdvance(nextSlide.durationMs, true);
+                    scheduleSlideAdvance(nextSlide.durationMs, {
+                        resetProgress: true,
+                        fullDurationMs: nextSlide.durationMs,
+                    });
                 } else {
                     clearSlideTimers();
                 }
@@ -378,7 +280,10 @@ export function usePlaybackEngine({
                 currentDurationMsRef.current = slide.durationMs;
                 slideRemainingMsRef.current = slide.durationMs;
                 if (playing) {
-                    scheduleSlideAdvance(slide.durationMs, true);
+                    scheduleSlideAdvance(slide.durationMs, {
+                        resetProgress: true,
+                        fullDurationMs: slide.durationMs,
+                    });
                 }
             }
         },
@@ -439,7 +344,10 @@ export function usePlaybackEngine({
 
             let pos = themeStarts.findIndex((t) => t.themeIndex === currentThemeIdx);
             if (pos === -1) pos = delta > 0 ? 0 : themeStarts.length - 1;
-            else pos = (((pos + delta) % themeStarts.length) + themeStarts.length) % themeStarts.length;
+            else
+                pos =
+                    (((pos + delta) % themeStarts.length) + themeStarts.length) %
+                    themeStarts.length;
 
             const targetIdx = themeStarts[pos].idx;
             goToSlide(targetIdx);
@@ -473,24 +381,10 @@ export function usePlaybackEngine({
                         slideRemainingMsRef.current > 200
                             ? slideRemainingMsRef.current
                             : slide.durationMs;
-                    const fullDur = Math.max(slide.durationMs, 1);
-                    const alreadyElapsed = Math.max(0, fullDur - remaining);
-                    currentDurationMsRef.current = fullDur;
-                    clearSlideTimers();
-                    slideStartedAtRef.current = Date.now();
-                    slideRemainingMsRef.current = remaining;
-                    setProgressPct(Math.min(100, (alreadyElapsed / fullDur) * 100));
-
-                    progressTimerRef.current = window.setInterval(() => {
-                        if (!isPlayingRef.current) return;
-                        const elapsed = Date.now() - slideStartedAtRef.current + alreadyElapsed;
-                        setProgressPct(Math.min(100, (elapsed / fullDur) * 100));
-                    }, 100);
-
-                    slideTimerRef.current = window.setTimeout(() => {
-                        if (!isPlayingRef.current) return;
-                        goToSlide(currentIndexRef.current + 1);
-                    }, remaining);
+                    scheduleSlideAdvance(remaining, {
+                        resetProgress: false,
+                        fullDurationMs: slide.durationMs,
+                    });
                 }
                 if (feedback) showToast(getMessages(langRef.current).toasts.playing);
             } else {
@@ -505,7 +399,7 @@ export function usePlaybackEngine({
                 if (feedback) showToast(getMessages(langRef.current).toasts.paused);
             }
         },
-        [audio, clearSlideTimers, goToSlide, langRef, settingsRef, showToast]
+        [audio, clearSlideTimers, langRef, scheduleSlideAdvance, settingsRef, showToast]
     );
 
     const toggleBlackout = useCallback(() => {
@@ -571,9 +465,8 @@ export function usePlaybackEngine({
         showEndedRef.current = false;
         setIsBlackout(false);
         isBlackoutRef.current = false;
-        setControlsVisible(false);
-        controlsVisibleRef.current = false;
-    }, [audio, clearSlideTimers]);
+        resetControls();
+    }, [audio, clearSlideTimers, resetControls]);
 
     const rebuildSequencePreservingCurrent = useCallback(
         (nextFavorites: string[], nextOrders: Record<string, string[]>) => {
@@ -581,16 +474,10 @@ export function usePlaybackEngine({
                 currentIndexRef.current >= 0
                     ? sequenceRef.current[currentIndexRef.current] ?? null
                     : null;
-            const nextSeq = buildSequence(
-                themesRef.current,
-                settingsRef.current,
-                new Set(hiddenMediaKeysRef.current),
-                shuffleSeedRef.current,
-                mediaTimestampsRef.current,
-                new Set(nextFavorites),
-                nextOrders,
-                langRef.current
-            );
+            const nextSeq = buildCurrentSequence({
+                favoriteKeys: nextFavorites,
+                chapterMediaOrders: nextOrders,
+            });
             if (!nextSeq.length) return;
             setSequence(nextSeq);
             sequenceRef.current = nextSeq;
@@ -608,7 +495,7 @@ export function usePlaybackEngine({
                 }
             }
         },
-        [chapterMediaOrdersRef, hiddenMediaKeysRef, langRef, mediaTimestampsRef, settingsRef, themesRef]
+        [buildCurrentSequence]
     );
 
     const handleStartOrApply = useCallback(
@@ -620,16 +507,7 @@ export function usePlaybackEngine({
                 shuffleSeedRef.current = nextSeed;
             }
 
-            const newSeq = buildSequence(
-                themesRef.current,
-                settingsRef.current,
-                new Set(hiddenMediaKeysRef.current),
-                nextSeed,
-                mediaTimestampsRef.current,
-                new Set(favoriteMediaKeysRef.current),
-                chapterMediaOrdersRef.current,
-                langRef.current
-            );
+            const newSeq = buildCurrentSequence({ shuffleSeed: nextSeed });
             if (!newSeq.length) return;
 
             const prevSlide =
@@ -642,8 +520,7 @@ export function usePlaybackEngine({
             setupOpenRef.current = false;
             setIsStarted(true);
             isStartedRef.current = true;
-            setControlsVisible(true);
-            controlsVisibleRef.current = true;
+            setControlsVisibleSync(true);
 
             if (mode === 'apply' && prevSlide) {
                 audio.preparePlaylist(settingsRef.current.audioShuffle, false);
@@ -669,7 +546,10 @@ export function usePlaybackEngine({
                                 preservedSlide.durationMs,
                                 Math.max(500, slideRemainingMsRef.current)
                             );
-                            scheduleSlideAdvance(clampedRemaining, false);
+                            scheduleSlideAdvance(clampedRemaining, {
+                                resetProgress: false,
+                                fullDurationMs: preservedSlide.durationMs,
+                            });
                         } else {
                             slideRemainingMsRef.current = Math.min(
                                 preservedSlide.durationMs,
@@ -679,11 +559,10 @@ export function usePlaybackEngine({
                     } else {
                         clearSlideTimers();
                     }
-                    showToast(getMessages(langRef.current).toasts.changesApplied);
                 } else {
                     goToSlide(preservedIdx, newSeq, isPlayingRef.current);
-                    showToast(getMessages(langRef.current).toasts.changesApplied);
                 }
+                showToast(getMessages(langRef.current).toasts.changesApplied);
             } else {
                 const enterStandby = settingsRef.current.standbyMode;
                 setShowEnded(false);
@@ -703,35 +582,34 @@ export function usePlaybackEngine({
         },
         [
             audio,
-            chapterMediaOrdersRef,
+            buildCurrentSequence,
             clearSlideTimers,
-            favoriteMediaKeysRef,
             goToSlide,
-            hiddenMediaKeysRef,
             langRef,
-            mediaTimestampsRef,
             scheduleSlideAdvance,
+            setControlsVisibleSync,
             settingsRef,
             setupOpenRef,
             showControlsTemporarily,
             showToast,
-            themesRef,
         ]
     );
+
+    const handleTogglePlay = useCallback(() => {
+        if (isBlackoutRef.current) {
+            toggleBlackout();
+        } else if (showEndedRef.current) {
+            handleStartOrApply('restart');
+        } else {
+            setPlayingState(!isPlayingRef.current, true);
+            showControlsTemporarily();
+        }
+    }, [handleStartOrApply, setPlayingState, showControlsTemporarily, toggleBlackout]);
 
     const hideCurrentSlideWithSequence = useCallback(
         (nextHiddenList: string[], activeName: string) => {
             const idx = currentIndexRef.current;
-            const nextSeq = buildSequence(
-                themesRef.current,
-                settingsRef.current,
-                new Set(nextHiddenList),
-                shuffleSeedRef.current,
-                mediaTimestampsRef.current,
-                new Set(favoriteMediaKeysRef.current),
-                chapterMediaOrdersRef.current,
-                langRef.current
-            );
+            const nextSeq = buildCurrentSequence({ hiddenKeys: nextHiddenList });
 
             if (!nextSeq.length) {
                 resetPlaybackState();
@@ -745,20 +623,13 @@ export function usePlaybackEngine({
             const nextIdx = Math.min(idx, nextSeq.length - 1);
             goToSlide(nextIdx, nextSeq, isPlayingRef.current);
             const msgs = getMessages(langRef.current);
-            showToast(formatTemplate(msgs.toasts.itemHidden, { name: activeName || msgs.defaults.mediaFallback }));
+            showToast(
+                formatTemplate(msgs.toasts.itemHidden, {
+                    name: activeName || msgs.defaults.mediaFallback,
+                })
+            );
         },
-        [
-            chapterMediaOrdersRef,
-            favoriteMediaKeysRef,
-            goToSlide,
-            langRef,
-            mediaTimestampsRef,
-            onShowSetup,
-            resetPlaybackState,
-            settingsRef,
-            showToast,
-            themesRef,
-        ]
+        [buildCurrentSequence, goToSlide, langRef, onShowSetup, resetPlaybackState, showToast]
     );
 
     return {
@@ -780,25 +651,27 @@ export function usePlaybackEngine({
         showEnded,
         isBlackout,
         isBlackoutRef,
-        controlsVisible,
-        cursorHidden,
-        setCursorHidden,
+        controlsVisible: autoHide.controlsVisible,
+        cursorHidden: autoHide.cursorHidden,
+        setCursorHidden: autoHide.setCursorHidden,
         isFullscreen,
         progressPct,
         setProgressPct,
-        hideControlsTimerRef,
+        hideControlsTimerRef: autoHide.hideControlsTimerRef,
         currentSlide,
         upcomingSlides,
         overallProgress,
+        buildCurrentSequence,
         showControlsTemporarily,
-        handleToggleControls,
-        handleControlsMenuOpenChange,
+        handleToggleControls: autoHide.handleToggleControls,
+        handleControlsMenuOpenChange: autoHide.handleControlsMenuOpenChange,
         goToSlide,
         handleAdvanceSlide,
         handlePrevSlide,
         handleNextSlide,
         handleJumpToTheme,
         setPlayingState,
+        handleTogglePlay,
         toggleBlackout,
         handleSkipTrack,
         toggleFullscreen,

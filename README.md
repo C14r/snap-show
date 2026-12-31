@@ -4,6 +4,8 @@ Local photo and video slideshow player for projectors, TVs, and laptops — **10
 
 SnapShow turns local folder structures into calm, chapter-based presentations with combinable design presets, customizable fonts and colors, smooth transitions, background music, video audio ducking, projector calibration, and direct folder configuration (`snapshow.json`).
 
+**Live App:** [Open SnapShow](https://ais-pre-yrpmyaxcamiqbo3lhulhib-525855894930.europe-west1.run.app)
+
 ## Features
 
 - **Automatic Chapter Detection & Main Title**: Subfolders are read via folder picker, direct write access (Chrome/Edge), or drag-and-drop and sorted naturally (`1, 2, 10`). The root folder name is used automatically as the main title (unless `snapshow.json` defines a custom one).

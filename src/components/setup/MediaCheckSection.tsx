@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useState } from 'react';
 import {
     CheckCircleIcon,
     FilmStripIcon,
     HardDriveIcon,
-    ImageIcon,
     MagnifyingGlassIcon,
     WarningIcon,
     XIcon,
 } from '@phosphor-icons/react';
 import { MediaCheckController } from '@/hooks/useMediaCheck';
 import { useI18n } from '@/i18n';
-import { MediaCheckItem } from '@/utils/mediaCheck';
-import { getCachedThumbUrl, requestThumbUrl } from '@/utils/thumbCache';
 import { ProgressBar } from '@/components/ui/FormControls';
+import { ThumbImage } from '@/components/ui/ThumbImage';
 
 type ReportFilter = 'all' | 'duplicates' | 'blur' | 'videos' | 'size';
 
@@ -25,57 +23,66 @@ function formatSizeMb(bytes: number, lang: string): string {
     return `${formatted} MB`;
 }
 
-interface CheckThumbProps {
-    item: MediaCheckItem;
+function FindingSection({
+    title,
+    hint,
+    withDivider,
+    maxHeightClass,
+    children,
+}: {
+    title: string;
+    hint?: string;
+    withDivider?: boolean;
+    maxHeightClass: string;
+    children: ReactNode;
+}) {
+    return (
+        <div className={`flex flex-col gap-2 ${withDivider ? 'pt-3 border-t border-[#2a2a30]' : ''}`}>
+            {hint ? (
+                <div className="flex flex-col gap-0.5">
+                    <h4 className="text-xs font-semibold text-[#d4d4dc]">{title}</h4>
+                    <p className="text-xs text-[#8e8e98]">{hint}</p>
+                </div>
+            ) : (
+                <h4 className="text-xs font-semibold text-[#d4d4dc]">{title}</h4>
+            )}
+            <div className={`divide-y divide-[#2a2a30] ${maxHeightClass} overflow-y-auto setup-scroll pr-1`}>
+                {children}
+            </div>
+        </div>
+    );
 }
 
-function CheckThumb({ item }: CheckThumbProps) {
-    const [thumbUrl, setThumbUrl] = useState<string | null>(() => getCachedThumbUrl(item.key));
-    const [failed, setFailed] = useState(false);
-
-    useEffect(() => {
-        const cached = getCachedThumbUrl(item.key);
-        if (cached) {
-            setThumbUrl(cached);
-            setFailed(false);
-            return;
-        }
-        setThumbUrl(null);
-        setFailed(false);
-
-        const req = requestThumbUrl(item.key, item.url);
-        let active = true;
-        req.promise.then((url) => {
-            if (!active) return;
-            if (url) {
-                setThumbUrl(url);
-            } else {
-                setFailed(true);
-            }
-        });
-        return () => {
-            active = false;
-            req.cancel();
-        };
-    }, [item.key, item.url]);
-
-    if (failed || !thumbUrl) {
-        return (
-            <div className="w-16 h-12 rounded-md bg-[#0f0f12] flex items-center justify-center text-[#52525b] shrink-0">
-                <ImageIcon size={18} weight="duotone" />
-            </div>
-        );
-    }
-
+function FindingRow({
+    leading,
+    name,
+    meta,
+    trailing,
+    compact = false,
+}: {
+    leading: ReactNode;
+    name: string;
+    meta: string;
+    trailing?: ReactNode;
+    compact?: boolean;
+}) {
     return (
-        <img
-            src={thumbUrl}
-            alt={item.name}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
-            className="w-16 h-12 rounded-md object-cover bg-[#0f0f12] shrink-0"
-        />
+        <div
+            className={
+                compact
+                    ? 'flex items-center gap-2.5 min-w-0 max-w-full sm:max-w-[290px]'
+                    : 'py-2.5 flex items-center gap-3 min-w-0'
+            }
+        >
+            {leading}
+            <div className={`min-w-0 flex flex-col ${compact ? '' : 'flex-1'}`}>
+                <span title={name} className="text-xs font-medium text-[#f4f4f5] truncate">
+                    {name}
+                </span>
+                <span className="text-xs text-[#8e8e98] truncate tabular-nums">{meta}</span>
+            </div>
+            {trailing}
+        </div>
     );
 }
 
@@ -111,28 +118,40 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
               count: report.checkedCount,
           })
         : '';
-    const dupSummary = fmt(dupCount === 1 ? m.mediaCheck.dupGroupOne : m.mediaCheck.dupGroupMany, {
-        count: dupCount,
-    });
-    const blurSummary = fmt(blurCount === 1 ? m.mediaCheck.blurOne : m.mediaCheck.blurMany, {
-        count: blurCount,
-    });
-    const videoSummary = fmt(
-        videoIssueCount === 1 ? m.mediaCheck.videoIssueOne : m.mediaCheck.videoIssueMany,
-        { count: videoIssueCount }
-    );
-    const largeSummary = fmt(
-        largeFileCount === 1 ? m.mediaCheck.largeFileOne : m.mediaCheck.largeFileMany,
-        { count: largeFileCount }
-    );
 
     const summaryParts: string[] = [];
     if (report) {
         summaryParts.push(checkedLabel);
-        if (dupCount > 0) summaryParts.push(dupSummary);
-        if (blurCount > 0) summaryParts.push(blurSummary);
-        if (videoIssueCount > 0) summaryParts.push(videoSummary);
-        if (largeFileCount > 0) summaryParts.push(largeSummary);
+        if (dupCount > 0) {
+            summaryParts.push(
+                fmt(dupCount === 1 ? m.mediaCheck.dupGroupOne : m.mediaCheck.dupGroupMany, {
+                    count: dupCount,
+                })
+            );
+        }
+        if (blurCount > 0) {
+            summaryParts.push(
+                fmt(blurCount === 1 ? m.mediaCheck.blurOne : m.mediaCheck.blurMany, {
+                    count: blurCount,
+                })
+            );
+        }
+        if (videoIssueCount > 0) {
+            summaryParts.push(
+                fmt(
+                    videoIssueCount === 1 ? m.mediaCheck.videoIssueOne : m.mediaCheck.videoIssueMany,
+                    { count: videoIssueCount }
+                )
+            );
+        }
+        if (largeFileCount > 0) {
+            summaryParts.push(
+                fmt(
+                    largeFileCount === 1 ? m.mediaCheck.largeFileOne : m.mediaCheck.largeFileMany,
+                    { count: largeFileCount }
+                )
+            );
+        }
         if (report.skippedCount > 0) {
             summaryParts.push(fmt(m.mediaCheck.skippedNote, { count: report.skippedCount }));
         }
@@ -271,164 +290,115 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                             </div>
 
                             {showDuplicates && (
-                                <div className="flex flex-col gap-2">
-                                    <h4 className="text-xs font-semibold text-[#d4d4dc]">
-                                        {m.mediaCheck.duplicatesHeading}
-                                    </h4>
-                                    <div className="divide-y divide-[#2a2a30] max-h-80 overflow-y-auto setup-scroll pr-1">
-                                        {report.duplicateGroups.map((group) => (
-                                            <div key={group.id} className="py-3 flex flex-col gap-2">
-                                                <div className="text-xs text-[#fbbf24] tabular-nums">
-                                                    <span>
-                                                        {group.matchType === 'exact'
-                                                            ? m.mediaCheck.matchExact
-                                                            : m.mediaCheck.matchSimilar}
-                                                    </span>
-                                                    <span aria-hidden="true" className="text-[#6f6f78]">
-                                                        {' '}
-                                                        ·{' '}
-                                                    </span>
-                                                    <span className="text-[#8e8e98]">
-                                                        {group.items.length}
-                                                    </span>
-                                                </div>
-                                                <div className="flex flex-wrap gap-x-5 gap-y-2.5">
-                                                    {group.items.map((item) => (
-                                                        <div
-                                                            key={item.key}
-                                                            className="flex items-center gap-2.5 min-w-0 max-w-full sm:max-w-[290px]"
-                                                        >
-                                                            <CheckThumb item={item} />
-                                                            <div className="min-w-0 flex flex-col">
-                                                                <span
-                                                                    title={item.name}
-                                                                    className="text-xs font-medium text-[#f4f4f5] truncate"
-                                                                >
-                                                                    {item.name}
-                                                                </span>
-                                                                <span className="text-xs text-[#8e8e98] truncate tabular-nums">
-                                                                    {item.themeTitle} · {item.width} ×{' '}
-                                                                    {item.height}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
+                                <FindingSection
+                                    title={m.mediaCheck.duplicatesHeading}
+                                    maxHeightClass="max-h-80"
+                                >
+                                    {report.duplicateGroups.map((group) => (
+                                        <div key={group.id} className="py-3 flex flex-col gap-2">
+                                            <div className="text-xs text-[#fbbf24] tabular-nums">
+                                                <span>
+                                                    {group.matchType === 'exact'
+                                                        ? m.mediaCheck.matchExact
+                                                        : m.mediaCheck.matchSimilar}
+                                                </span>
+                                                <span aria-hidden="true" className="text-[#6f6f78]">
+                                                    {' · '}
+                                                </span>
+                                                <span className="text-[#8e8e98]">
+                                                    {group.items.length}
+                                                </span>
                                             </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                            <div className="flex flex-wrap gap-x-5 gap-y-2.5">
+                                                {group.items.map((item) => (
+                                                    <FindingRow
+                                                        key={item.key}
+                                                        compact
+                                                        leading={
+                                                            <ThumbImage
+                                                                cacheKey={item.key}
+                                                                sourceUrl={item.url}
+                                                                alt={item.name}
+                                                                className="w-16 h-12"
+                                                                iconSize={18}
+                                                            />
+                                                        }
+                                                        name={item.name}
+                                                        meta={`${item.themeTitle} · ${item.width} × ${item.height}`}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </FindingSection>
                             )}
 
                             {showBlur && (
-                                <div
-                                    className={`flex flex-col gap-2 ${
-                                        showDuplicates ? 'pt-3 border-t border-[#2a2a30]' : ''
-                                    }`}
+                                <FindingSection
+                                    title={m.mediaCheck.blurHeading}
+                                    hint={m.mediaCheck.blurHint}
+                                    withDivider={showDuplicates}
+                                    maxHeightClass="max-h-72"
                                 >
-                                    <div className="flex flex-col gap-0.5">
-                                        <h4 className="text-xs font-semibold text-[#d4d4dc]">
-                                            {m.mediaCheck.blurHeading}
-                                        </h4>
-                                        <p className="text-xs text-[#8e8e98]">
-                                            {m.mediaCheck.blurHint}
-                                        </p>
-                                    </div>
-                                    <div className="divide-y divide-[#2a2a30] max-h-72 overflow-y-auto setup-scroll pr-1">
-                                        {report.blurryItems.map((item) => (
-                                            <div
-                                                key={item.key}
-                                                className="py-2.5 flex items-center gap-3 min-w-0"
-                                            >
-                                                <CheckThumb item={item} />
-                                                <div className="min-w-0 flex-1 flex flex-col">
-                                                    <span
-                                                        title={item.name}
-                                                        className="text-xs font-medium text-[#f4f4f5] truncate"
-                                                    >
-                                                        {item.name}
-                                                    </span>
-                                                    <span className="text-xs text-[#8e8e98] truncate tabular-nums">
-                                                        {item.themeTitle} · {item.width} ×{' '}
-                                                        {item.height}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                    {report.blurryItems.map((item) => (
+                                        <FindingRow
+                                            key={item.key}
+                                            leading={
+                                                <ThumbImage
+                                                    cacheKey={item.key}
+                                                    sourceUrl={item.url}
+                                                    alt={item.name}
+                                                    className="w-16 h-12"
+                                                    iconSize={18}
+                                                />
+                                            }
+                                            name={item.name}
+                                            meta={`${item.themeTitle} · ${item.width} × ${item.height}`}
+                                        />
+                                    ))}
+                                </FindingSection>
                             )}
 
                             {showVideos && (
-                                <div
-                                    className={`flex flex-col gap-2 ${
-                                        showDuplicates || showBlur
-                                            ? 'pt-3 border-t border-[#2a2a30]'
-                                            : ''
-                                    }`}
+                                <FindingSection
+                                    title={m.mediaCheck.videosHeading}
+                                    hint={m.mediaCheck.videosHint}
+                                    withDivider={showDuplicates || showBlur}
+                                    maxHeightClass="max-h-64"
                                 >
-                                    <div className="flex flex-col gap-0.5">
-                                        <h4 className="text-xs font-semibold text-[#d4d4dc]">
-                                            {m.mediaCheck.videosHeading}
-                                        </h4>
-                                        <p className="text-xs text-[#8e8e98]">
-                                            {m.mediaCheck.videosHint}
-                                        </p>
-                                    </div>
-                                    <div className="divide-y divide-[#2a2a30] max-h-64 overflow-y-auto setup-scroll pr-1">
-                                        {report.videoIssues.map((item) => (
-                                            <div
-                                                key={item.key}
-                                                className="py-2.5 flex items-center gap-3 min-w-0"
-                                            >
+                                    {report.videoIssues.map((item) => (
+                                        <FindingRow
+                                            key={item.key}
+                                            leading={
                                                 <div className="w-10 h-10 rounded-md bg-[#0f0f12] flex items-center justify-center text-[#fbbf24] shrink-0">
                                                     <FilmStripIcon size={18} weight="duotone" />
                                                 </div>
-                                                <div className="min-w-0 flex-1 flex flex-col">
-                                                    <span
-                                                        title={item.name}
-                                                        className="text-xs font-medium text-[#f4f4f5] truncate"
-                                                    >
-                                                        {item.name}
-                                                    </span>
-                                                    <span className="text-xs text-[#8e8e98] truncate">
-                                                        {item.themeTitle}
-                                                        {item.mimeType ? ` · ${item.mimeType}` : ''}
-                                                    </span>
-                                                </div>
+                                            }
+                                            name={item.name}
+                                            meta={`${item.themeTitle}${item.mimeType ? ` · ${item.mimeType}` : ''}`}
+                                            trailing={
                                                 <span className="text-xs text-[#fbbf24] shrink-0 text-right">
                                                     {item.reason === 'codec'
                                                         ? m.mediaCheck.videoCodecReason
                                                         : m.mediaCheck.videoLoadReason}
                                                 </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                            }
+                                        />
+                                    ))}
+                                </FindingSection>
                             )}
 
                             {showSize && (
-                                <div
-                                    className={`flex flex-col gap-2 ${
-                                        showDuplicates || showBlur || showVideos
-                                            ? 'pt-3 border-t border-[#2a2a30]'
-                                            : ''
-                                    }`}
+                                <FindingSection
+                                    title={m.mediaCheck.largeFilesHeading}
+                                    hint={m.mediaCheck.largeFilesHint}
+                                    withDivider={showDuplicates || showBlur || showVideos}
+                                    maxHeightClass="max-h-64"
                                 >
-                                    <div className="flex flex-col gap-0.5">
-                                        <h4 className="text-xs font-semibold text-[#d4d4dc]">
-                                            {m.mediaCheck.largeFilesHeading}
-                                        </h4>
-                                        <p className="text-xs text-[#8e8e98]">
-                                            {m.mediaCheck.largeFilesHint}
-                                        </p>
-                                    </div>
-                                    <div className="divide-y divide-[#2a2a30] max-h-64 overflow-y-auto setup-scroll pr-1">
-                                        {report.largeFiles.map((item) => (
-                                            <div
-                                                key={item.key}
-                                                className="py-2.5 flex items-center gap-3 min-w-0"
-                                            >
+                                    {report.largeFiles.map((item) => (
+                                        <FindingRow
+                                            key={item.key}
+                                            leading={
                                                 <div className="w-10 h-10 rounded-md bg-[#0f0f12] flex items-center justify-center text-[#f97316] shrink-0">
                                                     {item.type === 'video' ? (
                                                         <FilmStripIcon size={18} weight="duotone" />
@@ -436,24 +406,17 @@ export function MediaCheckSection({ mediaCheck }: MediaCheckSectionProps) {
                                                         <HardDriveIcon size={18} weight="duotone" />
                                                     )}
                                                 </div>
-                                                <div className="min-w-0 flex-1 flex flex-col">
-                                                    <span
-                                                        title={item.name}
-                                                        className="text-xs font-medium text-[#f4f4f5] truncate"
-                                                    >
-                                                        {item.name}
-                                                    </span>
-                                                    <span className="text-xs text-[#8e8e98] truncate">
-                                                        {item.themeTitle}
-                                                    </span>
-                                                </div>
+                                            }
+                                            name={item.name}
+                                            meta={item.themeTitle}
+                                            trailing={
                                                 <span className="text-xs text-[#fbbf24] tabular-nums shrink-0 whitespace-nowrap">
                                                     {formatSizeMb(item.sizeBytes, lang)}
                                                 </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                            }
+                                        />
+                                    ))}
+                                </FindingSection>
                             )}
 
                             <p className="text-xs text-[#7c7c86] pt-2 border-t border-[#2a2a30]">

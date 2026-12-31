@@ -7,45 +7,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ControlBar } from '@/components/ControlBar';
 import { OfflineIndicator } from '@/components/OfflineIndicator';
 import { OverviewOverlay } from '@/components/OverviewOverlay';
-import { SetupDialog, SetupTab } from '@/components/SetupDialog';
+import { SetupDialog } from '@/components/SetupDialog';
 import { Stage } from '@/components/Stage';
 import { TestPatternOverlay } from '@/components/TestPatternOverlay';
+import { Toast } from '@/components/Toast';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
 import { useHotkeys } from '@/hooks/useHotkeys';
 import { useMediaCheck } from '@/hooks/useMediaCheck';
 import { useMediaLibrary } from '@/hooks/useMediaLibrary';
+import { useOverlayFlow } from '@/hooks/useOverlayFlow';
 import { usePlaybackEngine } from '@/hooks/usePlaybackEngine';
+import { usePlayerSettings } from '@/hooks/usePlayerSettings';
 import { usePresenterHost } from '@/hooks/usePresenterHost';
 import { useToast } from '@/hooks/useToast';
 import { useWakeLock } from '@/hooks/useWakeLock';
-import {
-    DEFAULT_INTRO_SUBTITLES,
-    DEFAULT_INTRO_TITLES,
-    DEFAULT_OUTRO_SUBTITLES,
-    DEFAULT_OUTRO_TITLES,
-    Lang,
-    getDefaultIntroOutro,
-    getMessages,
-    translatePresetName,
-    useI18n,
-} from '@/i18n';
-import {
-    DEFAULT_TITLE_STYLE_COLORS,
-    MediaDesignPreset,
-    PlayerSettings,
-    TitleDesignPreset,
-} from '@/types/player';
-import {
-    applyMediaPresetToSettings,
-    applyTitlePresetToSettings,
-    getActiveTitleColors,
-} from '@/utils/designPresets';
-import {
-    buildSequence,
-    estimateTotalDurationSec,
-    findPreservedSlideIndex,
-} from '@/utils/mediaLoader';
-import { loadSettings, saveSettings } from '@/utils/storage';
+import { Lang, getMessages, useI18n } from '@/i18n';
+import { estimateTotalDurationSec } from '@/utils/sequenceBuilder';
 import {
     PresenterCommand,
     getScreenExtendedState,
@@ -58,49 +35,46 @@ export default function App() {
     const prevLangRef = useRef<Lang>(lang);
     langRef.current = lang;
 
-    const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
-    const settingsRef = useRef<PlayerSettings>(settings);
-    settingsRef.current = settings;
-
     const [isMuted, setIsMuted] = useState<boolean>(false);
-    const [overviewOpen, setOverviewOpen] = useState<boolean>(false);
-    const [overviewInitialChapterId, setOverviewInitialChapterId] = useState<string | null>(null);
-    const [openedOverviewFromSetup, setOpenedOverviewFromSetup] = useState<boolean>(false);
-    const [testPatternOpen, setTestPatternOpen] = useState<boolean>(false);
-    const [setupOpen, setSetupOpen] = useState<boolean>(true);
-    const [activeSetupTab, setActiveSetupTab] = useState<SetupTab>('media');
 
-    const setupOpenRef = useRef(setupOpen);
-    const overviewOpenRef = useRef(overviewOpen);
-    const wasPlayingBeforeOverviewRef = useRef<boolean>(false);
-    const returnToSetupAfterOverviewRef = useRef<boolean>(false);
     const resetPlaybackRef = useRef<() => void>(() => {});
     const resetMediaCheckRef = useRef<() => void>(() => {});
+    const resetOverlaysRef = useRef<() => void>(() => {});
+    const showSetupRef = useRef<() => void>(() => {});
+    const setupOpenRef = useRef<boolean>(true);
+    const overviewOpenRef = useRef<boolean>(false);
     const isPresenterConnectedRef = useRef<() => boolean>(() => false);
 
-    setupOpenRef.current = setupOpen;
-    overviewOpenRef.current = overviewOpen;
-
     const { toastMsg, toastVisible, showToast } = useToast();
+
+    const {
+        settings,
+        settingsRef,
+        commitSettings,
+        updateSettings,
+        syncDefaultTitlesForLanguage,
+        handleSelectTitlePreset,
+        handleUpdateActiveTitleColors,
+        handleResetActiveTitleColors,
+        handleSelectMediaPreset,
+    } = usePlayerSettings({ langRef, fmt, showToast });
+
     const audio = useAudioEngine({ settings, isMuted });
 
     const handleLibraryReset = useCallback(() => {
         resetPlaybackRef.current();
         resetMediaCheckRef.current();
-        setOverviewOpen(false);
-        overviewOpenRef.current = false;
-        setTestPatternOpen(false);
+        resetOverlaysRef.current();
     }, []);
 
     const handleShowSetup = useCallback(() => {
-        setSetupOpen(true);
-        setupOpenRef.current = true;
+        showSetupRef.current();
     }, []);
 
     const library = useMediaLibrary({
         settings,
         settingsRef,
-        setSettings,
+        commitSettings,
         langRef,
         fmt,
         showToast,
@@ -131,23 +105,45 @@ export default function App() {
         showToast,
         onShowSetup: handleShowSetup,
     });
-
     resetPlaybackRef.current = playback.resetPlaybackState;
+
+    const overlays = useOverlayFlow({
+        langRef,
+        settingsRef,
+        sequenceRef: playback.sequenceRef,
+        currentIndexRef: playback.currentIndexRef,
+        isStartedRef: playback.isStartedRef,
+        isPlayingRef: playback.isPlayingRef,
+        isBlackoutRef: playback.isBlackoutRef,
+        hideControlsTimerRef: playback.hideControlsTimerRef,
+        buildCurrentSequence: playback.buildCurrentSequence,
+        setSequence: playback.setSequence,
+        setCurrentIndex: playback.setCurrentIndex,
+        setIsStarted: playback.setIsStarted,
+        setIsPlaying: playback.setIsPlaying,
+        setCursorHidden: playback.setCursorHidden,
+        setPlayingState: playback.setPlayingState,
+        goToSlide: playback.goToSlide,
+        showControlsTemporarily: playback.showControlsTemporarily,
+        prepareAudioPlaylist: audio.preparePlaylist,
+        showToast,
+    });
+
+    // Keep bridge refs synced with overlay flow state
+    setupOpenRef.current = overlays.setupOpen;
+    overviewOpenRef.current = overlays.overviewOpen;
+    resetOverlaysRef.current = overlays.resetOverlays;
+    showSetupRef.current = overlays.showSetup;
 
     const {
         sequence,
-        setSequence,
-        sequenceRef,
         currentIndex,
-        setCurrentIndex,
         currentIndexRef,
+        sequenceRef,
         transitionNonce,
-        shuffleSeedRef,
         isStarted,
-        setIsStarted,
         isStartedRef,
         isPlaying,
-        setIsPlaying,
         isPlayingRef,
         isStandby,
         showEnded,
@@ -155,23 +151,21 @@ export default function App() {
         isBlackoutRef,
         controlsVisible,
         cursorHidden,
-        setCursorHidden,
         isFullscreen,
         progressPct,
         setProgressPct,
-        hideControlsTimerRef,
         currentSlide,
         upcomingSlides,
         overallProgress,
         showControlsTemporarily,
         handleToggleControls,
         handleControlsMenuOpenChange,
-        goToSlide,
         handleAdvanceSlide,
         handlePrevSlide,
         handleNextSlide,
         handleJumpToTheme,
         setPlayingState,
+        handleTogglePlay,
         toggleBlackout,
         handleSkipTrack,
         toggleFullscreen,
@@ -197,11 +191,9 @@ export default function App() {
         mediaDates,
         hiddenKeySet,
         favoriteKeySet,
-        themesRef,
         hiddenMediaKeysRef,
         favoriteMediaKeysRef,
         chapterMediaOrdersRef,
-        mediaTimestampsRef,
         setHiddenMediaKeys,
         setFavoriteMediaKeys,
         setChapterMediaOrders,
@@ -223,24 +215,12 @@ export default function App() {
         syncLibraryForLanguage,
     } = library;
 
-    useWakeLock(isStarted && !setupOpen && settings.wakeLockEnabled);
+    useWakeLock(isStarted && !overlays.setupOpen && settings.wakeLockEnabled);
 
     const estimatedDurationSec = useMemo(
         () => estimateTotalDurationSec(themes, settings, videoDurations, hiddenKeySet, favoriteKeySet),
         [themes, settings, videoDurations, hiddenKeySet, favoriteKeySet]
     );
-
-    // Keep CSS timing variables synced
-    useEffect(() => {
-        document.documentElement.style.setProperty(
-            '--transition-duration',
-            `${settings.transDuration}s`
-        );
-        document.documentElement.style.setProperty(
-            '--slide-duration',
-            `${settings.slideDuration + 0.5}s`
-        );
-    }, [settings.transDuration, settings.slideDuration]);
 
     // Prevent browser from opening accidentally dropped media files outside the dropzone
     useEffect(() => {
@@ -262,20 +242,7 @@ export default function App() {
         if (prevLangRef.current === lang) return;
         prevLangRef.current = lang;
 
-        const defaults = getDefaultIntroOutro(lang);
-        const prevSettings = settingsRef.current;
-        const settingsPatch: Partial<PlayerSettings> = {};
-        if (DEFAULT_INTRO_TITLES.has(prevSettings.introTitle)) settingsPatch.introTitle = defaults.introTitle;
-        if (DEFAULT_INTRO_SUBTITLES.has(prevSettings.introSubtitle)) settingsPatch.introSubtitle = defaults.introSubtitle;
-        if (DEFAULT_OUTRO_TITLES.has(prevSettings.outroTitle)) settingsPatch.outroTitle = defaults.outroTitle;
-        if (DEFAULT_OUTRO_SUBTITLES.has(prevSettings.outroSubtitle)) settingsPatch.outroSubtitle = defaults.outroSubtitle;
-        if (Object.keys(settingsPatch).length > 0) {
-            const nextSettings = { ...prevSettings, ...settingsPatch };
-            settingsRef.current = nextSettings;
-            setSettings(nextSettings);
-            saveSettings(nextSettings);
-        }
-
+        syncDefaultTitlesForLanguage(lang);
         syncLibraryForLanguage(lang);
 
         if (isStartedRef.current || overviewOpenRef.current) {
@@ -290,6 +257,7 @@ export default function App() {
         isStartedRef,
         lang,
         rebuildSequencePreservingCurrent,
+        syncDefaultTitlesForLanguage,
         syncLibraryForLanguage,
     ]);
 
@@ -302,200 +270,6 @@ export default function App() {
         });
         showControlsTemporarily();
     }, [showControlsTemporarily, showToast]);
-
-    const openOverview = useCallback(() => {
-        if (!isStartedRef.current || setupOpenRef.current) return;
-        wasPlayingBeforeOverviewRef.current = isPlayingRef.current;
-        returnToSetupAfterOverviewRef.current = false;
-        setOpenedOverviewFromSetup(false);
-        setOverviewInitialChapterId(null);
-        setOverviewOpen(true);
-        overviewOpenRef.current = true;
-        setCursorHidden(false);
-        if (hideControlsTimerRef.current !== null) {
-            window.clearTimeout(hideControlsTimerRef.current);
-        }
-        if (isPlayingRef.current) {
-            setPlayingState(false, false);
-        }
-    }, [hideControlsTimerRef, isPlayingRef, isStartedRef, setCursorHidden, setPlayingState]);
-
-    const handleOpenOverviewFromSetup = useCallback(
-        (chapterId?: string) => {
-            const previewSeq = buildSequence(
-                themesRef.current,
-                settingsRef.current,
-                new Set(hiddenMediaKeysRef.current),
-                shuffleSeedRef.current,
-                mediaTimestampsRef.current,
-                new Set(favoriteMediaKeysRef.current),
-                chapterMediaOrdersRef.current,
-                langRef.current
-            );
-            if (!previewSeq.length) {
-                showToast(getMessages(langRef.current).toasts.noMediaToSort);
-                return;
-            }
-            const prevSlide =
-                isStartedRef.current && currentIndexRef.current >= 0
-                    ? sequenceRef.current[currentIndexRef.current] ?? null
-                    : null;
-            setSequence(previewSeq);
-            sequenceRef.current = previewSeq;
-            if (prevSlide) {
-                const preservedIdx = findPreservedSlideIndex(previewSeq, prevSlide);
-                currentIndexRef.current = preservedIdx;
-                setCurrentIndex(preservedIdx);
-            }
-            returnToSetupAfterOverviewRef.current = true;
-            setOpenedOverviewFromSetup(true);
-            setOverviewInitialChapterId(chapterId ?? null);
-            setSetupOpen(false);
-            setupOpenRef.current = false;
-            setOverviewOpen(true);
-            overviewOpenRef.current = true;
-            setCursorHidden(false);
-        },
-        [
-            chapterMediaOrdersRef,
-            currentIndexRef,
-            favoriteMediaKeysRef,
-            hiddenMediaKeysRef,
-            isStartedRef,
-            mediaTimestampsRef,
-            sequenceRef,
-            setCurrentIndex,
-            setCursorHidden,
-            setSequence,
-            showToast,
-            shuffleSeedRef,
-            themesRef,
-        ]
-    );
-
-    const closeOverview = useCallback(
-        (resume = true) => {
-            if (!overviewOpenRef.current) return;
-            setOverviewOpen(false);
-            overviewOpenRef.current = false;
-            setOverviewInitialChapterId(null);
-            if (returnToSetupAfterOverviewRef.current) {
-                returnToSetupAfterOverviewRef.current = false;
-                setOpenedOverviewFromSetup(false);
-                setSetupOpen(true);
-                setupOpenRef.current = true;
-                return;
-            }
-            if (resume && wasPlayingBeforeOverviewRef.current && !isBlackoutRef.current) {
-                setPlayingState(true, false);
-            }
-            showControlsTemporarily();
-        },
-        [isBlackoutRef, setPlayingState, showControlsTemporarily]
-    );
-
-    const openSetup = useCallback(() => {
-        if (overviewOpenRef.current) {
-            setOverviewOpen(false);
-            overviewOpenRef.current = false;
-        }
-        setSetupOpen(true);
-        setupOpenRef.current = true;
-        setCursorHidden(false);
-        if (hideControlsTimerRef.current !== null) {
-            window.clearTimeout(hideControlsTimerRef.current);
-        }
-    }, [hideControlsTimerRef, setCursorHidden]);
-
-    const closeSetup = useCallback(() => {
-        if (!isStartedRef.current) return;
-        setSetupOpen(false);
-        setupOpenRef.current = false;
-        showControlsTemporarily();
-    }, [isStartedRef, showControlsTemporarily]);
-
-    const updateSettings = useCallback((patch: Partial<PlayerSettings>) => {
-        setSettings((prev) => {
-            const next = { ...prev, ...patch };
-            settingsRef.current = next;
-            saveSettings(next);
-            return next;
-        });
-    }, []);
-
-    const handleSelectTitlePreset = useCallback(
-        (preset: TitleDesignPreset) => {
-            setSettings((prev) => {
-                const next = applyTitlePresetToSettings(prev, preset);
-                settingsRef.current = next;
-                saveSettings(next);
-                return next;
-            });
-            showToast(
-                fmt(getMessages(langRef.current).toasts.titleDesign, {
-                    name: translatePresetName(preset.id, preset.name, langRef.current),
-                })
-            );
-        },
-        [fmt, showToast]
-    );
-
-    const handleUpdateActiveTitleColors = useCallback(
-        (patch: { accentColor?: string; textColor?: string }) => {
-            setSettings((prev) => {
-                const style = prev.titleStyle;
-                const current = getActiveTitleColors(prev);
-                const next: PlayerSettings = {
-                    ...prev,
-                    titleStyleColors: {
-                        ...prev.titleStyleColors,
-                        [style]: {
-                            accentColor: patch.accentColor ?? current.accentColor,
-                            textColor: patch.textColor ?? current.textColor,
-                        },
-                    },
-                };
-                settingsRef.current = next;
-                saveSettings(next);
-                return next;
-            });
-        },
-        []
-    );
-
-    const handleResetActiveTitleColors = useCallback(() => {
-        setSettings((prev) => {
-            const style = prev.titleStyle;
-            const next: PlayerSettings = {
-                ...prev,
-                titleStyleColors: {
-                    ...prev.titleStyleColors,
-                    [style]: { ...DEFAULT_TITLE_STYLE_COLORS[style] },
-                },
-            };
-            settingsRef.current = next;
-            saveSettings(next);
-            return next;
-        });
-        showToast(getMessages(langRef.current).toasts.colorsReset);
-    }, [showToast]);
-
-    const handleSelectMediaPreset = useCallback(
-        (preset: MediaDesignPreset) => {
-            setSettings((prev) => {
-                const next = applyMediaPresetToSettings(prev, preset);
-                settingsRef.current = next;
-                saveSettings(next);
-                return next;
-            });
-            showToast(
-                fmt(getMessages(langRef.current).toasts.mediaDesign, {
-                    name: translatePresetName(preset.id, preset.name, langRef.current),
-                })
-            );
-        },
-        [fmt, showToast]
-    );
 
     const handleHideCurrentSlide = useCallback(() => {
         const active = sequenceRef.current[currentIndexRef.current];
@@ -579,14 +353,7 @@ export default function App() {
             if (!isStartedRef.current) return;
             switch (command) {
                 case 'togglePlay':
-                    if (isBlackoutRef.current) {
-                        toggleBlackout();
-                    } else if (showEnded) {
-                        handleStartOrApply('restart');
-                    } else {
-                        setPlayingState(!isPlayingRef.current, true);
-                        showControlsTemporarily();
-                    }
+                    handleTogglePlay();
                     break;
                 case 'prev':
                     handlePrevSlide();
@@ -606,12 +373,8 @@ export default function App() {
             handleNextSlide,
             handlePrevSlide,
             handleStartOrApply,
-            isBlackoutRef,
-            isPlayingRef,
+            handleTogglePlay,
             isStartedRef,
-            setPlayingState,
-            showControlsTemporarily,
-            showEnded,
             toggleBlackout,
         ]
     );
@@ -647,7 +410,7 @@ export default function App() {
             }
             handleStartOrApply(mode);
         },
-        [handleStartOrApply]
+        [handleStartOrApply, settingsRef]
     );
 
     useHotkeys({
@@ -657,10 +420,10 @@ export default function App() {
         isBlackoutRef,
         isPlayingRef,
         settingsRef,
-        openSetup,
-        closeSetup,
-        openOverview,
-        closeOverview,
+        openSetup: overlays.openSetup,
+        closeSetup: overlays.closeSetup,
+        openOverview: overlays.openOverview,
+        closeOverview: overlays.closeOverview,
         toggleBlackout,
         setPlayingState,
         showControlsTemporarily,
@@ -675,9 +438,10 @@ export default function App() {
         toggleMute,
     });
 
+    const overlaysVisible = !overlays.setupOpen && !overlays.overviewOpen;
+
     return (
         <div className="w-screen h-screen bg-[#09090b] text-[#f4f4f5] overflow-hidden relative">
-            {/* Fullscreen double-buffered Stage */}
             <Stage
                 slide={currentSlide}
                 transitionNonce={transitionNonce}
@@ -690,8 +454,8 @@ export default function App() {
                 isMuted={isMuted}
                 isBlackout={isBlackout}
                 showEnded={showEnded}
-                controlsVisible={isStarted && controlsVisible && !setupOpen && !overviewOpen}
-                cursorHidden={cursorHidden && !setupOpen && !overviewOpen}
+                controlsVisible={isStarted && controlsVisible && overlaysVisible}
+                cursorHidden={cursorHidden && overlaysVisible}
                 onProgressChange={setProgressPct}
                 onAdvanceSlide={handleAdvanceSlide}
                 onPrevSlide={handlePrevSlide}
@@ -707,19 +471,10 @@ export default function App() {
                 onVideoError={() => showToast(getMessages(langRef.current).toasts.videoError)}
             />
 
-            {/* Subtle status feedback toast */}
-            <div
-                aria-live="polite"
-                className={`fixed top-[max(1.25rem,env(safe-area-inset-top))] md:top-7 left-1/2 -translate-x-1/2 max-w-[calc(100vw-2rem)] truncate text-center px-5 py-2 rounded-full bg-[#141416]/88 border border-white/12 text-[#f4f4f5] text-xs md:text-sm font-medium backdrop-blur-xl z-[60] pointer-events-none transition-all duration-250 ${
-                    toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2.5'
-                }`}
-            >
-                {toastMsg}
-            </div>
+            <Toast message={toastMsg} visible={toastVisible} />
 
-            {/* Floating Beamer control bar */}
             <ControlBar
-                visible={isStarted && controlsVisible && !setupOpen && !overviewOpen}
+                visible={isStarted && controlsVisible && overlaysVisible}
                 progressPct={progressPct}
                 overallProgressPct={overallProgress.pct}
                 overallProgressLabel={overallProgress.label}
@@ -730,27 +485,16 @@ export default function App() {
                 isPlaying={isPlaying}
                 isMuted={isMuted}
                 volume={settings.volume}
-                isCurrentFavorite={
-                    Boolean(
-                        currentSlide &&
-                            currentSlide.type === 'image' &&
-                            favoriteKeySet.has(currentSlide.slideKey)
-                    )
-                }
+                isCurrentFavorite={Boolean(
+                    currentSlide &&
+                        currentSlide.type === 'image' &&
+                        favoriteKeySet.has(currentSlide.slideKey)
+                )}
                 isBlackout={isBlackout}
                 isFullscreen={isFullscreen}
                 onPrevTheme={() => handleJumpToTheme(-1)}
                 onPrev={handlePrevSlide}
-                onTogglePlay={() => {
-                    if (isBlackout) {
-                        toggleBlackout();
-                    } else if (showEnded) {
-                        handleStartOrApply('restart');
-                    } else {
-                        setPlayingState(!isPlaying, true);
-                        showControlsTemporarily();
-                    }
-                }}
+                onTogglePlay={handleTogglePlay}
                 onNext={handleNextSlide}
                 onNextTheme={() => handleJumpToTheme(1)}
                 onSkipTrack={handleSkipTrack}
@@ -760,63 +504,35 @@ export default function App() {
                 onToggleMute={toggleMute}
                 onVolumeChange={(volume) => updateSettings({ volume })}
                 onToggleBlackout={toggleBlackout}
-                onOpenOverview={openOverview}
-                onOpenSettings={openSetup}
+                onOpenOverview={overlays.openOverview}
+                onOpenSettings={overlays.openSetup}
                 onToggleFullscreen={toggleFullscreen}
                 onMenuOpenChange={handleControlsMenuOpenChange}
             />
 
-            {/* Thumbnail & Chapter overview overlay (G) */}
             <OverviewOverlay
-                open={overviewOpen}
+                open={overlays.overviewOpen}
                 sequence={sequence}
                 currentIndex={currentIndex}
-                initialChapterId={overviewInitialChapterId}
-                openedFromSetup={openedOverviewFromSetup}
+                initialChapterId={overlays.overviewInitialChapterId}
+                openedFromSetup={overlays.openedOverviewFromSetup}
                 videoDurations={videoDurations}
                 mediaRotations={mediaRotations}
                 favoriteMediaKeys={favoriteKeySet}
                 chapterMediaOrders={chapterMediaOrders}
                 slideShuffle={settings.slideShuffle}
                 captionStripPrefix={settings.captionStripPrefix}
-                onSelectSlide={(idx) => {
-                    const fromSetup = returnToSetupAfterOverviewRef.current;
-                    returnToSetupAfterOverviewRef.current = false;
-                    setOpenedOverviewFromSetup(false);
-                    setOverviewInitialChapterId(null);
-                    setOverviewOpen(false);
-                    overviewOpenRef.current = false;
-
-                    if (fromSetup && !isStartedRef.current) {
-                        audio.preparePlaylist(settingsRef.current.audioShuffle, true);
-                        setIsStarted(true);
-                        isStartedRef.current = true;
-                        isPlayingRef.current = true;
-                        setIsPlaying(true);
-                        goToSlide(idx, undefined, true);
-                        showControlsTemporarily();
-                        return;
-                    }
-
-                    const resumePlaying = fromSetup
-                        ? isPlayingRef.current
-                        : wasPlayingBeforeOverviewRef.current && !isBlackoutRef.current;
-                    isPlayingRef.current = resumePlaying;
-                    setIsPlaying(resumePlaying);
-                    goToSlide(idx, undefined, resumePlaying);
-                    showControlsTemporarily();
-                }}
+                onSelectSlide={overlays.handleSelectOverviewSlide}
                 onRotateMediaKey={(slideKey) => handleRotateMediaKey(slideKey, 90)}
                 onToggleFavoriteKey={handleToggleFavoriteKey}
                 onReorderChapterMedia={handleReorderChapterMedia}
                 onResetChapterOrder={handleResetChapterOrder}
-                onClose={() => closeOverview(true)}
+                onClose={() => overlays.closeOverview(true)}
             />
 
-            {/* Setup & Settings overlay */}
             <SetupDialog
-                open={setupOpen}
-                activeTab={activeSetupTab}
+                open={overlays.setupOpen}
+                activeTab={overlays.activeSetupTab}
                 isStarted={isStarted}
                 rootFolderName={rootFolderName}
                 folderConfigStatus={folderConfigStatus}
@@ -830,8 +546,8 @@ export default function App() {
                 zipProgress={zipProgress}
                 mediaCheck={mediaCheck}
                 estimatedDurationSec={estimatedDurationSec}
-                onTabChange={setActiveSetupTab}
-                onClose={closeSetup}
+                onTabChange={overlays.setActiveSetupTab}
+                onClose={overlays.closeSetup}
                 onFolderFilesSelected={handleFolderFilesSelected}
                 onZipFileSelected={handleZipFileSelected}
                 onOpenWritableFolder={handleOpenWritableFolder}
@@ -849,24 +565,22 @@ export default function App() {
                 onUnhideMediaKey={handleUnhideMediaKey}
                 onUnhideAllMedia={handleUnhideAllMedia}
                 onReshuffleSlides={handleReshuffleSlides}
-                onOpenTestPattern={() => setTestPatternOpen(true)}
-                onOpenOverview={handleOpenOverviewFromSetup}
+                onOpenTestPattern={() => overlays.setTestPatternOpen(true)}
+                onOpenOverview={overlays.handleOpenOverviewFromSetup}
                 onStartOrApply={handleStartOrApplyWithPresenter}
                 onExportZip={handleExportZip}
                 onExportFolderConfig={handleExportFolderConfig}
                 onImportFolderConfigFile={handleImportFolderConfigFile}
             />
 
-            {/* Beamer calibration test pattern overlay */}
             <TestPatternOverlay
-                open={testPatternOpen}
+                open={overlays.testPatternOpen}
                 safeAreaPct={settings.safeAreaPct}
                 brightnessPct={settings.brightnessPct}
                 contrastPct={settings.contrastPct}
-                onClose={() => setTestPatternOpen(false)}
+                onClose={() => overlays.setTestPatternOpen(false)}
             />
 
-            {/* Subtle offline indicator (shown only when offline) */}
             <OfflineIndicator />
         </div>
     );

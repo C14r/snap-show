@@ -5,12 +5,10 @@ import {
     CaretLeftIcon,
     CaretRightIcon,
     EyeSlashIcon,
-    ImageIcon,
     PauseIcon,
     PlayIcon,
 } from '@phosphor-icons/react';
-import { formatMediaCountForLang, getMessages, useI18n } from '@/i18n';
-import { getTitleFontConfig } from '@/utils/designPresets';
+import { getMessages, useI18n } from '@/i18n';
 import {
     PRESENTER_CHANNEL_NAME,
     PresenterCommand,
@@ -20,6 +18,8 @@ import {
     getMainAppHref,
     isPresenterChannelSupported,
 } from '@/utils/presenterChannel';
+import { DualProgressTrack } from '@/components/ui/DualProgressTrack';
+import { SlidePreviewFrame } from '@/components/presenter/SlidePreviewFrame';
 
 function formatClock(date: Date, lang: 'de' | 'en'): string {
     return date.toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB', {
@@ -28,149 +28,6 @@ function formatClock(date: Date, lang: 'de' | 'en'): string {
         second: '2-digit',
         hour12: false,
     });
-}
-
-interface SlidePreviewFrameProps {
-    slide: PresenterSlidePreview;
-    snapshot: PresenterSnapshot;
-    isPlaying: boolean;
-    compact?: boolean;
-}
-
-function SlidePreviewFrame({
-    slide,
-    snapshot,
-    isPlaying,
-    compact = false,
-}: SlidePreviewFrameProps) {
-    const [imgFailed, setImgFailed] = useState(false);
-    const videoRef = useRef<HTMLVideoElement | null>(null);
-
-    useEffect(() => {
-        setImgFailed(false);
-    }, [slide.slideKey, slide.url]);
-
-    useEffect(() => {
-        if (slide.type !== 'video') return;
-        const el = videoRef.current;
-        if (!el) return;
-        el.muted = true;
-        if (!compact && isPlaying) {
-            el.play().catch(() => {});
-        } else {
-            el.pause();
-        }
-    }, [slide.type, slide.slideKey, compact, isPlaying]);
-
-    if (slide.type === 'intro' || slide.type === 'title' || slide.type === 'outro') {
-        const fontCfg = getTitleFontConfig(snapshot.titleFont);
-        const subtitleText =
-            slide.type === 'title'
-                ? formatMediaCountForLang(slide.photoCount ?? 0, slide.videoCount ?? 0, snapshot.lang)
-                : slide.subtitle || '';
-
-        return (
-            <div className="relative w-full h-full bg-[#09090b] flex flex-col items-center justify-center text-center px-[8%] overflow-hidden">
-                {snapshot.titleStyle === 'background' && slide.bgUrl && (
-                    <>
-                        <div
-                            className="absolute -inset-6 bg-cover bg-center blur-[16px] brightness-[0.28] scale-110"
-                            style={{ backgroundImage: `url("${slide.bgUrl}")` }}
-                        />
-                        <div
-                            className="absolute inset-0"
-                            style={{
-                                background:
-                                    'radial-gradient(circle at center, rgba(9,9,11,0.3) 0%, rgba(9,9,11,0.88) 100%)',
-                            }}
-                        />
-                    </>
-                )}
-                <div className="relative z-10 flex flex-col items-center gap-2 max-w-[90%]">
-                    {snapshot.titleStyle === 'accent' && (
-                        <span
-                            aria-hidden="true"
-                            className={`${compact ? 'w-6 h-[2px]' : 'w-12 h-[3px]'} rounded-full`}
-                            style={{ backgroundColor: snapshot.titleColors.accentColor }}
-                        />
-                    )}
-                    <div
-                        className={`font-bold leading-tight text-balance ${
-                            compact ? 'text-base sm:text-lg' : 'text-2xl sm:text-4xl'
-                        }`}
-                        style={{
-                            color: snapshot.titleColors.textColor,
-                            fontFamily: fontCfg.family,
-                            letterSpacing: fontCfg.letterSpacing,
-                            fontWeight: fontCfg.fontWeight,
-                        }}
-                    >
-                        {slide.title || slide.themeTitle}
-                    </div>
-                    {subtitleText && (
-                        <div
-                            className={`text-[#a1a1aa] leading-snug ${
-                                compact ? 'text-xs line-clamp-1' : 'text-sm sm:text-base line-clamp-2'
-                            }`}
-                        >
-                            {subtitleText}
-                        </div>
-                    )}
-                </div>
-            </div>
-        );
-    }
-
-    const rotation = slide.rotation;
-    const isQuarterTurn = rotation === 90 || rotation === 270;
-    const mediaClass = isQuarterTurn
-        ? 'max-w-[56.25%] max-h-[177.77%] w-auto h-auto object-contain'
-        : 'max-w-full max-h-full w-auto h-auto object-contain';
-    const rotationStyle: React.CSSProperties | undefined =
-        rotation !== 0 ? { transform: `rotate(${rotation}deg)` } : undefined;
-
-    if (!slide.url || imgFailed) {
-        return (
-            <div className="w-full h-full bg-[#111114] flex flex-col items-center justify-center gap-2 text-[#52525b]">
-                <ImageIcon size={compact ? 22 : 34} weight="duotone" />
-                {slide.name && !compact && (
-                    <span className="text-xs text-[#7c7c86] px-4 truncate max-w-full">
-                        {slide.name}
-                    </span>
-                )}
-            </div>
-        );
-    }
-
-    if (slide.type === 'video') {
-        return (
-            <div className="w-full h-full bg-[#09090b] flex items-center justify-center overflow-hidden">
-                <video
-                    ref={videoRef}
-                    src={slide.url}
-                    muted
-                    playsInline
-                    preload="metadata"
-                    onError={() => setImgFailed(true)}
-                    className={mediaClass}
-                    style={rotationStyle}
-                />
-            </div>
-        );
-    }
-
-    return (
-        <div className="w-full h-full bg-[#09090b] flex items-center justify-center overflow-hidden">
-            <img
-                src={slide.url}
-                alt={slide.name || slide.themeTitle}
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className={mediaClass}
-                style={rotationStyle}
-            />
-        </div>
-    );
 }
 
 export function PresenterView() {
@@ -205,6 +62,13 @@ export function PresenterView() {
         }
     }, []);
 
+    const triggerPrimaryAction = useCallback(() => {
+        if (!snapshot) return;
+        if (snapshot.isBlackout) sendCommand('toggleBlackout');
+        else if (snapshot.showEnded) sendCommand('restart');
+        else sendCommand('togglePlay');
+    }, [sendCommand, snapshot]);
+
     useEffect(() => {
         if (!supported) return;
 
@@ -214,11 +78,8 @@ export function PresenterView() {
         const handleMessage = (event: MessageEvent<PresenterMessage>) => {
             const data = event.data;
             if (!data || typeof data !== 'object') return;
-            if (data.type === 'STATE') {
-                setSnapshot(data.payload);
-            } else if (data.type === 'DISCONNECT') {
-                setSnapshot(null);
-            }
+            if (data.type === 'STATE') setSnapshot(data.payload);
+            else if (data.type === 'DISCONNECT') setSnapshot(null);
         };
 
         const sendBye = () => {
@@ -248,7 +109,6 @@ export function PresenterView() {
         };
     }, [supported]);
 
-    // Keyboard shortcuts mirroring main stage controls
     useEffect(() => {
         if (!snapshot?.isStarted) return;
 
@@ -258,23 +118,14 @@ export function PresenterView() {
 
             if (e.key === ' ') {
                 e.preventDefault();
-                if (snapshot.isBlackout) {
-                    sendCommand('toggleBlackout');
-                } else if (snapshot.showEnded) {
-                    sendCommand('restart');
-                } else {
-                    sendCommand('togglePlay');
-                }
+                triggerPrimaryAction();
             } else if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 sendCommand('next');
             } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
                 sendCommand('prev');
-            } else if (e.key === 'b' || e.key === 'B') {
-                e.preventDefault();
-                sendCommand('toggleBlackout');
-            } else if (e.key === 'Escape' && snapshot.isBlackout) {
+            } else if (e.key === 'b' || e.key === 'B' || (e.key === 'Escape' && snapshot.isBlackout)) {
                 e.preventDefault();
                 sendCommand('toggleBlackout');
             }
@@ -282,7 +133,7 @@ export function PresenterView() {
 
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [sendCommand, snapshot]);
+    }, [sendCommand, snapshot, triggerPrimaryAction]);
 
     const clockText = formatClock(now, effectiveLang);
     const current = snapshot?.currentSlide ?? null;
@@ -296,8 +147,6 @@ export function PresenterView() {
         return slide.name || slide.themeTitle || p.slideFallback;
     };
 
-    // Build unboxed metadata line directly under current slide preview:
-    // Chapter · Filename · EXIF Date · Slide Counter
     const metadataParts: string[] = [];
     if (current) {
         if (current.themeTitle) metadataParts.push(current.themeTitle);
@@ -313,7 +162,6 @@ export function PresenterView() {
 
     return (
         <div className="min-h-screen w-screen bg-[#09090b] text-[#f4f4f5] flex flex-col">
-            {/* Compact Top Bar */}
             <header className="px-5 md:px-7 py-3.5 border-b border-[#2a2a30] flex items-center justify-between gap-4 shrink-0">
                 <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
                     SnapShow
@@ -339,7 +187,6 @@ export function PresenterView() {
                 </div>
             </header>
 
-            {/* Body */}
             {!supported ? (
                 <main className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12 gap-3">
                     <h1 className="text-xl font-semibold text-white">{p.unsupportedTitle}</h1>
@@ -371,7 +218,6 @@ export function PresenterView() {
             ) : (
                 <>
                     <main className="flex-1 px-5 md:px-7 py-5 md:py-6 flex flex-col lg:grid lg:grid-cols-[minmax(0,2.15fr)_minmax(240px,1fr)] gap-6 items-start min-h-0 overflow-y-auto">
-                        {/* Left: Current Slide Preview + Metadata */}
                         <section className="w-full flex flex-col gap-3 min-w-0">
                             <div className="flex items-center justify-between gap-2 text-xs text-[#8e8e98]">
                                 <span className="font-medium text-[#d4d4dc]">{p.currentLabel}</span>
@@ -399,7 +245,6 @@ export function PresenterView() {
                                 )}
                             </div>
 
-                            {/* Confirmed metadata strip: Chapter · Filename · EXIF Date · Slide Counter */}
                             {metadataParts.length > 0 && (
                                 <p className="text-xs sm:text-sm text-[#a1a1aa] tabular-nums leading-relaxed break-words">
                                     {metadataParts.join(' · ')}
@@ -407,7 +252,6 @@ export function PresenterView() {
                             )}
                         </section>
 
-                        {/* Right: Next Slide Preview */}
                         <aside className="w-full flex flex-col gap-3 min-w-0">
                             <div className="text-xs font-medium text-[#a1a1aa]">{p.nextLabel}</div>
                             {next ? (
@@ -439,27 +283,12 @@ export function PresenterView() {
                         </aside>
                     </main>
 
-                    {/* Bottom Control Dock */}
                     <footer className="border-t border-[#2a2a30] bg-[#111113] shrink-0">
-                        {/* Dual progress track: current slide + overall show */}
-                        <div className="flex flex-col">
-                            <div className="h-[3px] w-full bg-[#1b1b20] overflow-hidden">
-                                <div
-                                    className="h-full bg-[#f97316] transition-[width] duration-150"
-                                    style={{
-                                        width: `${Math.max(0, Math.min(100, snapshot.progressPct))}%`,
-                                    }}
-                                />
-                            </div>
-                            <div className="h-[2px] w-full bg-[#141416] overflow-hidden">
-                                <div
-                                    className="h-full bg-[#f97316]/45 transition-[width] duration-200"
-                                    style={{
-                                        width: `${Math.max(0, Math.min(100, snapshot.overallProgressPct))}%`,
-                                    }}
-                                />
-                            </div>
-                        </div>
+                        <DualProgressTrack
+                            progressPct={snapshot.progressPct}
+                            overallProgressPct={snapshot.overallProgressPct}
+                            variant="dock"
+                        />
 
                         <div className="px-5 md:px-7 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                             <div className="flex items-center gap-2.5 flex-wrap justify-center">
@@ -474,11 +303,7 @@ export function PresenterView() {
 
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        if (snapshot.isBlackout) sendCommand('toggleBlackout');
-                                        else if (snapshot.showEnded) sendCommand('restart');
-                                        else sendCommand('togglePlay');
-                                    }}
+                                    onClick={triggerPrimaryAction}
                                     className="h-11 px-6 rounded-lg inline-flex items-center gap-2 text-sm font-semibold bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                 >
                                     {snapshot.showEnded ? (
@@ -519,7 +344,9 @@ export function PresenterView() {
                                     }`}
                                 >
                                     <EyeSlashIcon size={18} weight="duotone" />
-                                    <span>{snapshot.isBlackout ? p.blackoutActive : p.blackout}</span>
+                                    <span>
+                                        {snapshot.isBlackout ? p.blackoutActive : p.blackout}
+                                    </span>
                                 </button>
                             </div>
 

@@ -11,61 +11,30 @@ import {
     ZipProgress,
 } from '@/types/player';
 import {
+    getExtension,
+    getMimeTypeByFilename,
+    isIgnoredSystemFile,
+    normalizeSlashPath,
+    yieldToMainThread,
+} from '@/utils/fileUtils';
+import {
     ParsedEntryFile,
     ParsedMediaLibrary,
     extractThemeOverrides,
-    getExtension,
     parseEntryFiles,
 } from '@/utils/mediaLoader';
 import { buildFolderConfigJson } from '@/utils/storage';
 import { Lang, isSelectedFilesLabel } from '@/i18n';
 
-const MIME_BY_EXT: Record<string, string> = {
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    png: 'image/png',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    bmp: 'image/bmp',
-    avif: 'image/avif',
-    mp4: 'video/mp4',
-    webm: 'video/webm',
-    mov: 'video/quicktime',
-    mp3: 'audio/mpeg',
-    m4a: 'audio/mp4',
-    wav: 'audio/wav',
-    ogg: 'audio/ogg',
-    flac: 'audio/flac',
-    json: 'application/json',
-};
-
-function yieldToUi(): Promise<void> {
-    return new Promise((resolve) => window.setTimeout(resolve, 0));
-}
-
-function normalizeSlashPath(path: string): string {
-    return path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
-}
-
-function isIgnoredZipPath(rawPath: string): boolean {
-    if (!rawPath || rawPath.endsWith('/')) return true;
+function isSupportedZipEntry(rawPath: string): boolean {
+    if (!rawPath || rawPath.endsWith('/')) return false;
     const normalized = normalizeSlashPath(rawPath);
     const parts = normalized.split('/').filter(Boolean);
-    if (parts.length === 0) return true;
-    if (parts.some((p) => p === '__MACOSX')) return true;
+    if (parts.length === 0) return false;
     const filename = parts[parts.length - 1];
-    if (!filename || filename.startsWith('.') || filename.toLowerCase() === 'thumbs.db') {
-        return true;
-    }
-    return false;
-}
-
-function isSupportedZipEntry(rawPath: string): boolean {
-    if (isIgnoredZipPath(rawPath)) return false;
-    const normalized = normalizeSlashPath(rawPath);
-    const filename = normalized.split('/').pop() || '';
-    const ext = getExtension(filename);
+    if (isIgnoredSystemFile(filename, parts)) return false;
     if (filename.toLowerCase() === FOLDER_CONFIG_FILENAME) return true;
+    const ext = getExtension(filename);
     return IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext) || AUDIO_EXTS.has(ext);
 }
 
@@ -107,6 +76,17 @@ function ensureUniqueZipPath(path: string, used: Set<string>): string {
     return candidate;
 }
 
+function resolveZipCandidatePath(
+    relativePath: string | undefined,
+    exportRoot: string,
+    rootPrefix: string,
+    fallbackPath: string
+): string {
+    if (!relativePath) return fallbackPath;
+    const norm = normalizeSlashPath(relativePath);
+    return norm.startsWith(rootPrefix) ? norm : `${exportRoot}/${norm}`;
+}
+
 export async function readZipToLibrary(
     zipFile: File,
     stripPrefix: boolean,
@@ -114,12 +94,11 @@ export async function readZipToLibrary(
     lang: Lang = 'en'
 ): Promise<ParsedMediaLibrary> {
     onProgress?.({ mode: 'import', done: 0, total: 1 });
-    await yieldToUi();
+    await yieldToMainThread();
 
     const buffer = await zipFile.arrayBuffer();
     const bytes = new Uint8Array(buffer);
 
-    // Quick PK magic-number validation for friendlier errors
     if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
         throw new Error('INVALID_ZIP');
     }
@@ -141,19 +120,17 @@ export async function readZipToLibrary(
         const rawPath = entryPaths[i];
         const normalized = normalizeSlashPath(rawPath);
         const filename = normalized.split('/').pop() || normalized;
-        const ext = getExtension(filename);
-        const mime = MIME_BY_EXT[ext] || '';
+        const mime = getMimeTypeByFilename(filename);
         const fileData = extracted[rawPath];
         parsedEntries.push({
             file: new File([fileData], filename, { type: mime }),
             relativePath: normalized,
         });
-        // Release reference promptly to reduce peak memory
         delete extracted[rawPath];
 
         if ((i + 1) % 8 === 0 || i + 1 === total) {
             onProgress?.({ mode: 'import', done: i + 1, total });
-            await yieldToUi();
+            await yieldToMainThread();
         }
     }
 
@@ -222,59 +199,46 @@ export async function buildShowZipBlob({
         'SnapShow'
     );
 
-    const mediaJobs: {
-        key: string;
-        type: 'image' | 'video';
-        file: File;
-        zipPath: string;
-    }[] = [];
-    const audioJobs: {
-        file: File;
-        zipPath: string;
-    }[] = [];
-
+    const exportJobs: { file: File; zipPath: string }[] = [];
     const usedPaths = new Set<string>();
     const keyMap = new Map<string, string>();
     const rootPrefix = `${exportRoot}/`;
 
-    // Pack ALL chapter media (including disabled chapters & hidden media)
     for (const theme of themes) {
         for (const item of theme.items) {
             if (!item.file) continue;
-            let candidatePath: string;
-            if (item.relativePath) {
-                const norm = normalizeSlashPath(item.relativePath);
-                candidatePath = norm.startsWith(rootPrefix) ? norm : `${exportRoot}/${norm}`;
-            } else if (theme.id === '__Allgemein__') {
-                candidatePath = `${exportRoot}/${item.name}`;
-            } else {
-                candidatePath = `${exportRoot}/${sanitizeZipSegment(theme.rawName, 'Chapter')}/${item.name}`;
-            }
+            const fallbackPath =
+                theme.id === '__Allgemein__'
+                    ? `${exportRoot}/${item.name}`
+                    : `${exportRoot}/${sanitizeZipSegment(theme.rawName, 'Chapter')}/${item.name}`;
+            const candidatePath = resolveZipCandidatePath(
+                item.relativePath,
+                exportRoot,
+                rootPrefix,
+                fallbackPath
+            );
             const zipPath = ensureUniqueZipPath(candidatePath, usedPaths);
-            mediaJobs.push({ key: item.key, type: item.type, file: item.file, zipPath });
+            exportJobs.push({ file: item.file, zipPath });
             keyMap.set(item.key, `${item.type === 'video' ? 'v' : 'i'}:${zipPath}`);
         }
     }
 
-    // Pack ALL audio tracks preserving original subfolder (or musik/)
     for (const track of audioFiles) {
         if (!track.file) continue;
-        let candidatePath: string;
-        if (track.relativePath) {
-            const norm = normalizeSlashPath(track.relativePath);
-            candidatePath = norm.startsWith(rootPrefix) ? norm : `${exportRoot}/${norm}`;
-        } else {
-            candidatePath = `${exportRoot}/musik/${track.file.name}`;
-        }
+        const candidatePath = resolveZipCandidatePath(
+            track.relativePath,
+            exportRoot,
+            rootPrefix,
+            `${exportRoot}/musik/${track.file.name}`
+        );
         const zipPath = ensureUniqueZipPath(candidatePath, usedPaths);
-        audioJobs.push({ file: track.file, zipPath });
+        exportJobs.push({ file: track.file, zipPath });
     }
 
-    const total = mediaJobs.length + audioJobs.length + 1; // +1 for snapshow.json
+    const total = exportJobs.length + 1;
     let done = 0;
     onProgress?.({ mode: 'export', done: 0, total });
 
-    // Remap media keys so hidden/favorite/rotation/manual-order stay 100% intact on re-import
     const remapKey = (key: string) => keyMap.get(key) ?? key;
     const mappedHidden = hiddenMediaKeys.map(remapKey);
     const mappedFavorites = favoriteMediaKeys.map(remapKey);
@@ -310,7 +274,6 @@ export async function buildShowZipBlob({
         }
     });
 
-    // 1. Write snapshow.json (compactly deflated)
     const configEntry = new ZipDeflate(`${exportRoot}/${FOLDER_CONFIG_FILENAME}`, { level: 6 });
     configEntry.mtime = new Date();
     zip.add(configEntry);
@@ -319,25 +282,13 @@ export async function buildShowZipBlob({
     done += 1;
     onProgress?.({ mode: 'export', done, total });
 
-    // 2. Write all media files losslessly (store mode, level 0)
-    for (const job of mediaJobs) {
+    for (const job of exportJobs) {
         await pushFileToZipPassThrough(zip, job.zipPath, job.file);
         if (streamError) throw streamError;
         done += 1;
         onProgress?.({ mode: 'export', done, total });
         if (done % 4 === 0 || done === total) {
-            await yieldToUi();
-        }
-    }
-
-    // 3. Write all audio files losslessly (store mode, level 0)
-    for (const job of audioJobs) {
-        await pushFileToZipPassThrough(zip, job.zipPath, job.file);
-        if (streamError) throw streamError;
-        done += 1;
-        onProgress?.({ mode: 'export', done, total });
-        if (done % 4 === 0 || done === total) {
-            await yieldToUi();
+            await yieldToMainThread();
         }
     }
 
@@ -348,6 +299,6 @@ export async function buildShowZipBlob({
     return {
         blob,
         filename: getZipDownloadFilename(exportRoot),
-        fileCount: mediaJobs.length + audioJobs.length,
+        fileCount: exportJobs.length,
     };
 }

@@ -7,6 +7,7 @@ import {
     ThemePresetOverride,
 } from '@/types/player';
 import { sanitizeMediaFrame, sanitizeTitleFont, sanitizeTitleStyleColors } from '@/utils/designPresets';
+import { triggerBlobDownload } from '@/utils/fileUtils';
 import { detectInitialLang, getDefaultIntroOutro } from '@/i18n';
 
 const AUTOSAVE_DEFAULT_MIGRATION_KEY = 'beamer_foto_player_autosave_default_v1';
@@ -230,15 +231,7 @@ export function exportFolderConfigToJson(
         favoriteMediaKeys,
         chapterMediaOrders
     );
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = FOLDER_CONFIG_FILENAME;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    triggerBlobDownload(new Blob([json], { type: 'application/json' }), FOLDER_CONFIG_FILENAME, 1000);
 }
 
 export async function parseFolderConfigFile(file: File): Promise<ParsedFolderConfig> {

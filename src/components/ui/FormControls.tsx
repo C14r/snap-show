@@ -147,3 +147,30 @@ export function ProgressBar({ label, done, total }: ProgressBarProps) {
         </div>
     );
 }
+
+interface TextFieldProps {
+    id: string;
+    label: string;
+    value: string;
+    placeholder?: string;
+    onChange: (value: string) => void;
+}
+
+export function TextField({ id, label, value, placeholder, onChange }: TextFieldProps) {
+    return (
+        <div className="flex flex-col gap-1.5">
+            <label htmlFor={id} className="text-xs font-medium text-[#a1a1aa]">
+                {label}
+            </label>
+            <input
+                id={id}
+                type="text"
+                value={value}
+                placeholder={placeholder}
+                onChange={(e) => onChange(e.target.value)}
+                className="w-full bg-[#0f0f12] border border-[#2a2a30] focus:border-[#f97316] text-[#f4f4f5] rounded-lg px-3 py-2 text-sm transition-colors"
+            />
+        </div>
+    );
+}
+

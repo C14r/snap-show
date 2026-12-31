@@ -10,13 +10,12 @@ import {
 } from '@/i18n';
 import {
     AudioTrack,
-    FOLDER_CONFIG_FILENAME,
     MediaRotation,
     PlayerSettings,
     ThemeGroup,
     ZipProgress,
 } from '@/types/player';
-import { readExifInfoFromFile } from '@/utils/exifDate';
+import { useFolderConfigSync } from '@/hooks/useFolderConfigSync';
 import {
     StoredFolderHandle,
     loadLastDirectoryHandle,
@@ -24,33 +23,27 @@ import {
 } from '@/utils/folderHandleStore';
 import {
     FileSystemDirectoryHandleLike,
-    ParsedMediaLibrary,
-    applyThemeOverrides,
-    cleanFolderTitle,
-    extractThemeOverrides,
     isDirectoryPickerSupported,
     openFolderWithPicker,
+    readFolderFromHandle,
+} from '@/utils/fileSystemAccess';
+import { cleanFolderTitle, moveArrayItem, triggerBlobDownload } from '@/utils/fileUtils';
+import {
+    ParsedMediaLibrary,
     parseDataTransfer,
     parseFileList,
-    probeVideoDuration,
-    readFolderFromHandle,
-    writeConfigToDirectory,
-    writeConfigToDirectorySilent,
 } from '@/utils/mediaLoader';
-import {
-    ParsedFolderConfig,
-    buildFolderConfigJson,
-    exportFolderConfigToJson,
-    parseFolderConfigFile,
-    saveSettings,
-} from '@/utils/storage';
+import { startMediaMetadataProbing } from '@/utils/mediaProbe';
+import { parseFolderConfigFile } from '@/utils/storage';
 import { clearThumbCache } from '@/utils/thumbCache';
 import { buildShowZipBlob, readZipToLibrary } from '@/utils/zipShow';
 
 interface UseMediaLibraryOptions {
     settings: PlayerSettings;
     settingsRef: RefObject<PlayerSettings>;
-    setSettings: React.Dispatch<React.SetStateAction<PlayerSettings>>;
+    commitSettings: (
+        updater: Partial<PlayerSettings> | ((prev: PlayerSettings) => PlayerSettings)
+    ) => void;
     langRef: RefObject<Lang>;
     fmt: (template: string, params?: Record<string, string | number>) => string;
     showToast: (msg: string) => void;
@@ -61,7 +54,7 @@ interface UseMediaLibraryOptions {
 export function useMediaLibrary({
     settings,
     settingsRef,
-    setSettings,
+    commitSettings,
     langRef,
     fmt,
     showToast,
@@ -71,7 +64,6 @@ export function useMediaLibrary({
     const supportsDirectoryPicker = useMemo(() => isDirectoryPickerSupported(), []);
 
     const [rootFolderName, setRootFolderName] = useState<string>('');
-    const [folderConfigStatus, setFolderConfigStatus] = useState<'loaded' | 'saved' | 'error' | null>(null);
     const [hasWritableFolder, setHasWritableFolder] = useState<boolean>(false);
     const [lastSavedFolder, setLastSavedFolder] = useState<StoredFolderHandle | null>(null);
     const [zipProgress, setZipProgress] = useState<ZipProgress | null>(null);
@@ -88,8 +80,6 @@ export function useMediaLibrary({
     const mediaTimestampsRef = useRef<Record<string, number>>({});
     const blobUrlsRef = useRef<string[]>([]);
     const directoryHandleRef = useRef<FileSystemDirectoryHandleLike | null>(null);
-    const skipNextAutoSaveRef = useRef<boolean>(true);
-    const autoSaveTimerRef = useRef<number | null>(null);
     const probeRunIdRef = useRef<number>(0);
     const zipBusyRef = useRef<boolean>(false);
 
@@ -106,13 +96,39 @@ export function useMediaLibrary({
     const hiddenKeySet = useMemo(() => new Set(hiddenMediaKeys), [hiddenMediaKeys]);
     const favoriteKeySet = useMemo(() => new Set(favoriteMediaKeys), [favoriteMediaKeys]);
 
+    const configSync = useFolderConfigSync({
+        settings,
+        settingsRef,
+        commitSettings,
+        langRef,
+        showToast,
+        rootFolderName,
+        hasWritableFolder,
+        setHasWritableFolder,
+        directoryHandleRef,
+        themes,
+        themesRef,
+        setThemes,
+        hiddenMediaKeys,
+        hiddenMediaKeysRef,
+        setHiddenMediaKeys,
+        favoriteMediaKeys,
+        favoriteMediaKeysRef,
+        setFavoriteMediaKeys,
+        mediaRotations,
+        setMediaRotations,
+        chapterMediaOrders,
+        chapterMediaOrdersRef,
+        setChapterMediaOrders,
+    });
+    const { setFolderConfigStatus, skipNextAutoSaveRef, applyParsedFolderConfig } = configSync;
+
     const revokeAllBlobs = useCallback(() => {
         clearThumbCache();
         blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
         blobUrlsRef.current = [];
     }, []);
 
-    // Cleanup object URLs on unmount / page unload
     useEffect(() => {
         const handleBeforeUnload = () => revokeAllBlobs();
         window.addEventListener('beforeunload', handleBeforeUnload);
@@ -122,7 +138,6 @@ export function useMediaLibrary({
         };
     }, [revokeAllBlobs]);
 
-    // Load last saved directory handle (Chrome/Edge) on mount
     useEffect(() => {
         if (!supportsDirectoryPicker) return;
         let cancelled = false;
@@ -135,130 +150,6 @@ export function useMediaLibrary({
             cancelled = true;
         };
     }, [supportsDirectoryPicker]);
-
-    // Auto-save snapshow.json when direct write access is active and autoSaveFolderConfig is enabled
-    useEffect(() => {
-        if (!hasWritableFolder || !settings.autoSaveFolderConfig || !directoryHandleRef.current) {
-            return;
-        }
-        if (skipNextAutoSaveRef.current) {
-            skipNextAutoSaveRef.current = false;
-            return;
-        }
-        if (autoSaveTimerRef.current !== null) {
-            window.clearTimeout(autoSaveTimerRef.current);
-        }
-        autoSaveTimerRef.current = window.setTimeout(() => {
-            const handle = directoryHandleRef.current;
-            if (!handle) return;
-            const fallbackName = getMessages(langRef.current).defaults.folderConfigName;
-            const overrides = themes.length > 0 ? extractThemeOverrides(themes) : undefined;
-            const hiddenList = hiddenMediaKeys.length > 0 ? hiddenMediaKeys : undefined;
-            const favList = favoriteMediaKeys.length > 0 ? favoriteMediaKeys : undefined;
-            const orders = Object.keys(chapterMediaOrders).length > 0 ? chapterMediaOrders : undefined;
-            const json = buildFolderConfigJson(
-                settings,
-                overrides,
-                rootFolderName || fallbackName,
-                hiddenList,
-                mediaRotations,
-                favList,
-                orders
-            );
-            writeConfigToDirectorySilent(handle, FOLDER_CONFIG_FILENAME, json)
-                .then((ok) => {
-                    if (ok) {
-                        setFolderConfigStatus('saved');
-                    } else {
-                        setHasWritableFolder(false);
-                    }
-                })
-                .catch(() => {});
-        }, 900);
-
-        return () => {
-            if (autoSaveTimerRef.current !== null) {
-                window.clearTimeout(autoSaveTimerRef.current);
-            }
-        };
-    }, [
-        settings,
-        themes,
-        hiddenMediaKeys,
-        favoriteMediaKeys,
-        mediaRotations,
-        chapterMediaOrders,
-        hasWritableFolder,
-        rootFolderName,
-        langRef,
-    ]);
-
-    // Single shared helper to apply parsed snapshow.json configs (used by auto-load & manual import)
-    const applyParsedFolderConfig = useCallback(
-        (
-            config: ParsedFolderConfig,
-            options?: { rootFolderNameForTitle?: string; onlyUpdateThemesIfPresent?: boolean }
-        ) => {
-            skipNextAutoSaveRef.current = true;
-            const nextSettings = { ...settingsRef.current, ...config.settings };
-            const folderNameForTitle = options?.rootFolderNameForTitle;
-            if (
-                folderNameForTitle &&
-                !isSelectedFilesLabel(folderNameForTitle) &&
-                config.settings.stripPrefix !== undefined &&
-                config.settings.introTitle === undefined
-            ) {
-                nextSettings.introTitle = cleanFolderTitle(
-                    folderNameForTitle,
-                    nextSettings.stripPrefix
-                );
-            }
-            settingsRef.current = nextSettings;
-            setSettings(nextSettings);
-            saveSettings(nextSettings);
-
-            if (config.hiddenMediaKeys) {
-                setHiddenMediaKeys(config.hiddenMediaKeys);
-                hiddenMediaKeysRef.current = config.hiddenMediaKeys;
-            }
-            if (config.favoriteMediaKeys) {
-                setFavoriteMediaKeys(config.favoriteMediaKeys);
-                favoriteMediaKeysRef.current = config.favoriteMediaKeys;
-            }
-            if (config.mediaRotations) {
-                setMediaRotations(config.mediaRotations);
-            }
-            if (config.chapterMediaOrders) {
-                setChapterMediaOrders(config.chapterMediaOrders);
-                chapterMediaOrdersRef.current = config.chapterMediaOrders;
-            }
-
-            const shouldUpdateThemes =
-                !options?.onlyUpdateThemesIfPresent ||
-                (themesRef.current.length > 0 &&
-                    (Boolean(config.themeOverrides) || config.settings.stripPrefix !== undefined));
-
-            if (shouldUpdateThemes) {
-                setThemes((prev) => {
-                    let updated = prev;
-                    if (config.settings.stripPrefix !== undefined) {
-                        updated = updated.map((theme) => ({
-                            ...theme,
-                            customTitle: cleanFolderTitle(theme.rawName, nextSettings.stripPrefix),
-                        }));
-                    }
-                    if (config.themeOverrides) {
-                        updated = applyThemeOverrides(updated, config.themeOverrides);
-                    }
-                    themesRef.current = updated;
-                    return updated;
-                });
-            }
-
-            setFolderConfigStatus('loaded');
-        },
-        [setSettings, settingsRef]
-    );
 
     const applyParsedLibrary = useCallback(
         (parsed: ParsedMediaLibrary, sourceLabel: 'ordner' | 'zip' = 'ordner') => {
@@ -288,17 +179,13 @@ export function useMediaLibrary({
             probeRunIdRef.current = runId;
 
             const totalMedia = parsed.themes.reduce((sum, t) => sum + t.items.length, 0);
-
             const folderTitle =
                 parsed.rootFolderName && !isSelectedFilesLabel(parsed.rootFolderName)
                     ? cleanFolderTitle(parsed.rootFolderName, settingsRef.current.stripPrefix)
                     : '';
 
             if (folderTitle) {
-                const nextSettings = { ...settingsRef.current, introTitle: folderTitle };
-                settingsRef.current = nextSettings;
-                setSettings(nextSettings);
-                saveSettings(nextSettings);
+                commitSettings({ introTitle: folderTitle });
             }
 
             if (parsed.configFile) {
@@ -337,65 +224,30 @@ export function useMediaLibrary({
                 );
             }
 
-            // Asynchronously probe video durations for accurate runtime estimates
-            const videoItems = parsed.themes.flatMap((t) =>
-                t.items.filter((i) => i.type === 'video')
-            );
-            if (videoItems.length > 0) {
-                (async () => {
-                    for (const item of videoItems) {
-                        if (probeRunIdRef.current !== runId) return;
-                        const dur = await probeVideoDuration(item.url);
-                        if (probeRunIdRef.current !== runId) return;
-                        if (dur !== null) {
-                            setVideoDurations((prev) => ({ ...prev, [item.key]: dur }));
-                        }
-                    }
-                })();
-            }
-
-            // Asynchronously read JPEG EXIF capture dates & timestamps from lightweight 64 KB slices
-            const imageItems = parsed.themes.flatMap((t) =>
-                t.items.filter((i) => i.type === 'image' && i.file)
-            );
-            if (imageItems.length > 0) {
-                (async () => {
-                    const batch: Record<string, string> = {};
-                    let count = 0;
-                    for (const item of imageItems) {
-                        if (probeRunIdRef.current !== runId) return;
-                        if (!item.file) continue;
-                        const info = await readExifInfoFromFile(item.file);
-                        if (probeRunIdRef.current !== runId) return;
-                        if (info) {
-                            batch[item.key] = formatExifTimestampForLang(
-                                info.timestampMs,
-                                langRef.current
-                            );
-                            mediaTimestampsRef.current[item.key] = info.timestampMs;
-                            count += 1;
-                            if (count % 12 === 0) {
-                                const snapshot = { ...batch };
-                                setMediaDates((prev) => ({ ...prev, ...snapshot }));
-                            }
-                        }
-                    }
-                    if (Object.keys(batch).length > 0 && probeRunIdRef.current === runId) {
-                        setMediaDates((prev) => ({ ...prev, ...batch }));
-                    }
-                })();
-            }
+            startMediaMetadataProbing({
+                themes: parsed.themes,
+                runId,
+                isStale: (id) => probeRunIdRef.current !== id,
+                langRef,
+                mediaTimestampsRef,
+                onVideoDuration: (key, dur) =>
+                    setVideoDurations((prev) => ({ ...prev, [key]: dur })),
+                onMediaDatesBatch: (batch) =>
+                    setMediaDates((prev) => ({ ...prev, ...batch })),
+            });
         },
         [
             applyParsedFolderConfig,
+            commitSettings,
             fmt,
             langRef,
             onAudioTracksLoaded,
             onLibraryReset,
             revokeAllBlobs,
-            setSettings,
+            setFolderConfigStatus,
             settingsRef,
             showToast,
+            skipNextAutoSaveRef,
         ]
     );
 
@@ -426,11 +278,11 @@ export function useMediaLibrary({
                 applyParsedLibrary(parsed, 'zip');
             } catch (err) {
                 const t = getMessages(langRef.current).toasts;
-                if (err instanceof Error && err.message === 'INVALID_ZIP') {
-                    showToast(t.zipInvalid);
-                } else {
-                    showToast(t.zipLoadError);
-                }
+                showToast(
+                    err instanceof Error && err.message === 'INVALID_ZIP'
+                        ? t.zipInvalid
+                        : t.zipLoadError
+                );
             } finally {
                 zipBusyRef.current = false;
                 setZipProgress(null);
@@ -457,11 +309,11 @@ export function useMediaLibrary({
             applyParsedLibrary(result.library);
         } catch (err) {
             const t = getMessages(langRef.current).toasts;
-            if (err instanceof DOMException && err.name === 'SecurityError') {
-                showToast(t.writableBlocked);
-            } else {
-                showToast(t.writableError);
-            }
+            showToast(
+                err instanceof DOMException && err.name === 'SecurityError'
+                    ? t.writableBlocked
+                    : t.writableError
+            );
         }
     }, [applyParsedLibrary, langRef, settingsRef, showToast]);
 
@@ -504,7 +356,6 @@ export function useMediaLibrary({
                 return;
             }
 
-            // Capture File System Access handle synchronously before any await (Chrome/Edge)
             let handlePromise: Promise<FileSystemDirectoryHandleLike | null> | null = null;
             const firstItem =
                 dataTransfer.items?.length === 1
@@ -552,12 +403,7 @@ export function useMediaLibrary({
 
     const handleToggleStripPrefix = useCallback(
         (checked: boolean) => {
-            setSettings((prev) => {
-                const next = { ...prev, stripPrefix: checked };
-                settingsRef.current = next;
-                saveSettings(next);
-                return next;
-            });
+            commitSettings({ stripPrefix: checked });
             setThemes((prev) =>
                 prev.map((theme) => ({
                     ...theme,
@@ -565,7 +411,7 @@ export function useMediaLibrary({
                 }))
             );
         },
-        [setSettings, settingsRef]
+        [commitSettings]
     );
 
     const handleToggleThemeEnabled = useCallback((id: string, enabled: boolean) => {
@@ -577,21 +423,7 @@ export function useMediaLibrary({
     }, []);
 
     const handleMoveTheme = useCallback((fromIndex: number, toIndex: number) => {
-        setThemes((prev) => {
-            if (
-                fromIndex === toIndex ||
-                fromIndex < 0 ||
-                toIndex < 0 ||
-                fromIndex >= prev.length ||
-                toIndex >= prev.length
-            ) {
-                return prev;
-            }
-            const next = [...prev];
-            const [moved] = next.splice(fromIndex, 1);
-            next.splice(toIndex, 0, moved);
-            return next;
-        });
+        setThemes((prev) => moveArrayItem(prev, fromIndex, toIndex));
     }, []);
 
     const handleUnhideMediaKey = useCallback((key: string) => {
@@ -609,11 +441,8 @@ export function useMediaLibrary({
                 const current = prev[slideKey] ?? 0;
                 const nextVal = ((((current + delta) % 360) + 360) % 360) as MediaRotation;
                 const next = { ...prev };
-                if (nextVal === 0) {
-                    delete next[slideKey];
-                } else {
-                    next[slideKey] = nextVal;
-                }
+                if (nextVal === 0) delete next[slideKey];
+                else next[slideKey] = nextVal;
                 const t = getMessages(langRef.current).toasts;
                 showToast(nextVal === 0 ? t.rotationReset : fmt(t.rotated, { deg: nextVal }));
                 return next;
@@ -643,15 +472,10 @@ export function useMediaLibrary({
                 chapterMediaOrders: { ...chapterMediaOrdersRef.current },
                 onProgress: (progress) => setZipProgress(progress),
             });
-            const url = URL.createObjectURL(result.blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = result.filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-            showToast(fmt(getMessages(langRef.current).toasts.zipExported, { count: result.fileCount }));
+            triggerBlobDownload(result.blob, result.filename, 5000);
+            showToast(
+                fmt(getMessages(langRef.current).toasts.zipExported, { count: result.fileCount })
+            );
         } catch {
             showToast(getMessages(langRef.current).toasts.zipExportError);
         } finally {
@@ -660,130 +484,55 @@ export function useMediaLibrary({
         }
     }, [audioFiles, fmt, langRef, mediaRotations, rootFolderName, settingsRef, showToast, themes]);
 
-    const handleExportFolderConfig = useCallback(
-        async (includeThemes: boolean) => {
-            const overrides = includeThemes ? extractThemeOverrides(themes) : undefined;
-            const hiddenList =
-                includeThemes && hiddenMediaKeysRef.current.length > 0
-                    ? hiddenMediaKeysRef.current
-                    : undefined;
-            const favList =
-                includeThemes && favoriteMediaKeysRef.current.length > 0
-                    ? favoriteMediaKeysRef.current
-                    : undefined;
-            const rotations =
-                includeThemes && Object.keys(mediaRotations).length > 0
-                    ? mediaRotations
-                    : undefined;
-            const orders =
-                includeThemes && Object.keys(chapterMediaOrdersRef.current).length > 0
-                    ? chapterMediaOrdersRef.current
-                    : undefined;
-            const dirHandle = directoryHandleRef.current;
+    const syncLibraryForLanguage = useCallback(
+        (lang: Lang) => {
+            skipNextAutoSaveRef.current = true;
+            const msgs = getMessages(lang);
 
-            const fallbackName = getMessages(langRef.current).defaults.folderConfigName;
-            const t = getMessages(langRef.current).toasts;
-
-            if (dirHandle) {
-                try {
-                    const json = buildFolderConfigJson(
-                        { ...settingsRef.current },
-                        overrides,
-                        rootFolderName || fallbackName,
-                        hiddenList,
-                        rotations,
-                        favList,
-                        orders
-                    );
-                    await writeConfigToDirectory(dirHandle, FOLDER_CONFIG_FILENAME, json);
-                    setHasWritableFolder(true);
-                    setFolderConfigStatus('saved');
-                    showToast(t.configSavedDirect);
-                    return;
-                } catch (err) {
-                    if (err instanceof Error && err.message === 'PERMISSION_DENIED') {
-                        showToast(t.configPermissionFallback);
-                    } else {
-                        showToast(t.configWriteFallback);
+            const prevThemes = themesRef.current;
+            if (prevThemes.length > 0) {
+                let themesChanged = false;
+                const nextThemes = prevThemes.map((t) => {
+                    if (t.id === '__Allgemein__') {
+                        const nextRaw = DEFAULT_GENERAL_TITLES.has(t.rawName)
+                            ? msgs.defaults.generalChapter
+                            : t.rawName;
+                        const nextCustom = DEFAULT_GENERAL_TITLES.has(t.customTitle)
+                            ? msgs.defaults.generalChapter
+                            : t.customTitle;
+                        if (nextRaw !== t.rawName || nextCustom !== t.customTitle) {
+                            themesChanged = true;
+                            return { ...t, rawName: nextRaw, customTitle: nextCustom };
+                        }
                     }
+                    return t;
+                });
+                if (themesChanged) {
+                    themesRef.current = nextThemes;
+                    setThemes(nextThemes);
                 }
             }
 
-            exportFolderConfigToJson(
-                { ...settingsRef.current },
-                overrides,
-                rootFolderName || fallbackName,
-                hiddenList,
-                rotations,
-                favList,
-                orders
+            setRootFolderName((prev) =>
+                DEFAULT_SELECTED_FILES_LABELS.has(prev) ? msgs.defaults.selectedFiles : prev
             );
-            showToast(t.configDownloaded);
-        },
-        [langRef, mediaRotations, rootFolderName, settingsRef, showToast, themes]
-    );
 
-    const handleImportFolderConfigFile = useCallback(
-        async (file: File) => {
-            const t = getMessages(langRef.current).toasts;
-            try {
-                const config = await parseFolderConfigFile(file);
-                applyParsedFolderConfig(config, { onlyUpdateThemesIfPresent: true });
-                showToast(t.configApplied);
-            } catch {
-                setFolderConfigStatus('error');
-                showToast(t.configReadError);
-            }
-        },
-        [applyParsedFolderConfig, langRef, showToast]
-    );
-
-    const syncLibraryForLanguage = useCallback((lang: Lang) => {
-        skipNextAutoSaveRef.current = true;
-        const msgs = getMessages(lang);
-
-        const prevThemes = themesRef.current;
-        if (prevThemes.length > 0) {
-            let themesChanged = false;
-            const nextThemes = prevThemes.map((t) => {
-                if (t.id === '__Allgemein__') {
-                    const nextRaw = DEFAULT_GENERAL_TITLES.has(t.rawName)
-                        ? msgs.defaults.generalChapter
-                        : t.rawName;
-                    const nextCustom = DEFAULT_GENERAL_TITLES.has(t.customTitle)
-                        ? msgs.defaults.generalChapter
-                        : t.customTitle;
-                    if (nextRaw !== t.rawName || nextCustom !== t.customTitle) {
-                        themesChanged = true;
-                        return { ...t, rawName: nextRaw, customTitle: nextCustom };
-                    }
+            const tsEntries = Object.entries(mediaTimestampsRef.current);
+            if (tsEntries.length > 0) {
+                const reformatted: Record<string, string> = {};
+                for (const [key, ts] of tsEntries) {
+                    reformatted[key] = formatExifTimestampForLang(ts, lang);
                 }
-                return t;
-            });
-            if (themesChanged) {
-                themesRef.current = nextThemes;
-                setThemes(nextThemes);
+                setMediaDates(reformatted);
             }
-        }
-
-        setRootFolderName((prev) =>
-            DEFAULT_SELECTED_FILES_LABELS.has(prev) ? msgs.defaults.selectedFiles : prev
-        );
-
-        const tsEntries = Object.entries(mediaTimestampsRef.current);
-        if (tsEntries.length > 0) {
-            const reformatted: Record<string, string> = {};
-            for (const [key, ts] of tsEntries) {
-                reformatted[key] = formatExifTimestampForLang(ts, lang);
-            }
-            setMediaDates(reformatted);
-        }
-    }, []);
+        },
+        [skipNextAutoSaveRef]
+    );
 
     return {
         supportsDirectoryPicker,
         rootFolderName,
-        folderConfigStatus,
+        folderConfigStatus: configSync.folderConfigStatus,
         hasWritableFolder,
         lastSavedFolder,
         zipProgress,
@@ -818,8 +567,8 @@ export function useMediaLibrary({
         handleUnhideAllMedia,
         handleRotateMediaKey,
         handleExportZip,
-        handleExportFolderConfig,
-        handleImportFolderConfigFile,
+        handleExportFolderConfig: configSync.handleExportFolderConfig,
+        handleImportFolderConfigFile: configSync.handleImportFolderConfigFile,
         syncLibraryForLanguage,
     };
 }
