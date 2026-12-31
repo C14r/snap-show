@@ -36,12 +36,20 @@ export interface DecodedImageSource {
     dispose: () => void;
 }
 
-export async function decodeImageSource(url: string): Promise<DecodedImageSource | null> {
+export async function decodeImageSource(
+    url: string,
+    file?: File
+): Promise<DecodedImageSource | null> {
     if (typeof createImageBitmap === 'function') {
         try {
-            const response = await fetch(url);
-            if (response.ok) {
-                const blob = await response.blob();
+            let blob: Blob | null = file ?? null;
+            if (!blob) {
+                const response = await fetch(url);
+                if (response.ok) {
+                    blob = await response.blob();
+                }
+            }
+            if (blob) {
                 let bitmap: ImageBitmap;
                 try {
                     bitmap = await createImageBitmap(blob, {

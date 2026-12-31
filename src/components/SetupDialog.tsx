@@ -1,4 +1,4 @@
-import { KeyboardEvent, useRef } from 'react';
+import { KeyboardEvent, memo, useRef } from 'react';
 import {
     ArrowCounterClockwiseIcon,
     BookOpenIcon,
@@ -92,7 +92,7 @@ interface SetupDialogProps {
     onImportFolderConfigFile: (file: File) => void;
 }
 
-export function SetupDialog({
+export const SetupDialog = memo(function SetupDialog({
     open,
     activeTab,
     isStarted,
@@ -429,4 +429,4 @@ export function SetupDialog({
             </div>
         </div>
     );
-}
+});

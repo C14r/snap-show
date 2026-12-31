@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { MediaRotation, PlayerSettings, SequenceSlide } from '@/types/player';
 import { getActiveTitleColors, getTitleFontConfig } from '@/utils/designPresets';
 import { formatMediaCountForLang, useI18n } from '@/i18n';
@@ -38,7 +38,7 @@ interface LayerState {
     kenBurnsDir: 'in' | 'out';
 }
 
-export function Stage({
+export const Stage = memo(function Stage({
     slide,
     transitionNonce,
     upcomingSlides,
@@ -81,6 +81,7 @@ export function Stage({
     const videoElRef = useRef<HTMLVideoElement | null>(null);
     const videoBgElRef = useRef<HTMLVideoElement | null>(null);
     const activeVideoLayerIdRef = useRef<string>('');
+    const preloadedImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
     const onAdvanceRef = useRef(onAdvanceSlide);
     const onProgressRef = useRef(onProgressChange);
@@ -109,14 +110,29 @@ export function Stage({
     useEffect(() => {
         const el = stageRef.current;
         if (!el || typeof ResizeObserver === 'undefined') return;
+        let rafId = 0;
+        let latestW = 0;
+        let latestH = 0;
         const observer = new ResizeObserver((entries) => {
             const rect = entries[0]?.contentRect;
-            if (rect && rect.width > 0 && rect.height > 0) {
-                setStageSize({ width: rect.width, height: rect.height });
-            }
+            if (!rect || rect.width <= 0 || rect.height <= 0) return;
+            latestW = Math.round(rect.width);
+            latestH = Math.round(rect.height);
+            if (rafId) return;
+            rafId = window.requestAnimationFrame(() => {
+                rafId = 0;
+                setStageSize((prev) =>
+                    prev.width === latestW && prev.height === latestH
+                        ? prev
+                        : { width: latestW, height: latestH }
+                );
+            });
         });
         observer.observe(el);
-        return () => observer.disconnect();
+        return () => {
+            if (rafId) window.cancelAnimationFrame(rafId);
+            observer.disconnect();
+        };
     }, []);
 
     // Swap double-buffer layers on slide change; update active layer in-place when preserving position
@@ -200,17 +216,34 @@ export function Stage({
         }
     }, [activeSlot, slotA, slotB, isPlaying, isMuted, settings.videoAudioMode]);
 
-    // Preload next 2 images
+    // Preload and decode next 2 images, retaining references until they leave the window
     useEffect(() => {
-        upcomingSlides
-            .filter((s) => s.type === 'image' && s.url)
+        const nextUrls = upcomingSlides
+            .filter((s) => s.type === 'image' && Boolean(s.url))
             .slice(0, 2)
-            .forEach((item) => {
-                if (!item.url) return;
-                const img = new Image();
-                img.src = item.url;
-            });
-    }, [upcomingSlides]);
+            .map((s) => s.url as string);
+        const keep = new Set(nextUrls);
+        if (slide?.type === 'image' && slide.url) {
+            keep.add(slide.url);
+        }
+
+        const cache = preloadedImagesRef.current;
+        for (const key of Array.from(cache.keys())) {
+            if (!keep.has(key)) {
+                cache.delete(key);
+            }
+        }
+        for (const url of nextUrls) {
+            if (cache.has(url)) continue;
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = url;
+            if (typeof img.decode === 'function') {
+                img.decode().catch(() => {});
+            }
+            cache.set(url, img);
+        }
+    }, [slide?.type, slide?.url, upcomingSlides]);
 
     const nextVideoUrl =
         upcomingSlides.slice(0, 3).find((s) => s.type === 'video' && s.url)?.url ?? null;
@@ -374,7 +407,7 @@ export function Stage({
                 <video
                     key={`preload-${nextVideoUrl}`}
                     src={nextVideoUrl}
-                    preload="auto"
+                    preload="metadata"
                     muted
                     playsInline
                     aria-hidden="true"
@@ -383,4 +416,4 @@ export function Stage({
             )}
         </main>
     );
-}
+});

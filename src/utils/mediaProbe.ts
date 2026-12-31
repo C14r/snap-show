@@ -4,6 +4,29 @@ import { ThemeGroup } from '@/types/player';
 import { readExifInfoFromFile } from '@/utils/exifDate';
 import { probeVideoDuration } from '@/utils/mediaLoader';
 
+const VIDEO_PROBE_CONCURRENCY = 2;
+const EXIF_PROBE_CONCURRENCY = 4;
+const EXIF_BATCH_SIZE = 16;
+
+async function runWithConcurrency<T>(
+    items: T[],
+    concurrency: number,
+    isCancelled: () => boolean,
+    worker: (item: T) => Promise<void>
+): Promise<void> {
+    let cursor = 0;
+    const workerCount = Math.min(concurrency, items.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+        while (!isCancelled()) {
+            const idx = cursor;
+            cursor += 1;
+            if (idx >= items.length) return;
+            await worker(items[idx]);
+        }
+    });
+    await Promise.all(workers);
+}
+
 export function startMediaMetadataProbing({
     themes,
     runId,
@@ -21,47 +44,52 @@ export function startMediaMetadataProbing({
     onVideoDuration: (key: string, durationSec: number) => void;
     onMediaDatesBatch: (batch: Record<string, string>) => void;
 }): void {
+    const cancelled = () => isStale(runId);
+
     const videoItems = themes.flatMap((t) => t.items.filter((i) => i.type === 'video'));
     if (videoItems.length > 0) {
-        (async () => {
-            for (const item of videoItems) {
-                if (isStale(runId)) return;
-                const dur = await probeVideoDuration(item.url);
-                if (isStale(runId)) return;
-                if (dur !== null) {
-                    onVideoDuration(item.key, dur);
-                }
-            }
-        })();
+        void runWithConcurrency(videoItems, VIDEO_PROBE_CONCURRENCY, cancelled, async (item) => {
+            const dur = await probeVideoDuration(item.url);
+            if (cancelled() || dur === null) return;
+            onVideoDuration(item.key, dur);
+        });
     }
 
     const imageItems = themes.flatMap((t) =>
         t.items.filter((i) => i.type === 'image' && i.file)
     );
     if (imageItems.length > 0) {
-        (async () => {
-            const batch: Record<string, string> = {};
-            let count = 0;
-            for (const item of imageItems) {
-                if (isStale(runId)) return;
-                if (!item.file) continue;
+        let pendingBatch: Record<string, string> = {};
+        let pendingCount = 0;
+
+        const flushBatch = () => {
+            if (pendingCount === 0 || cancelled()) return;
+            const out = pendingBatch;
+            pendingBatch = {};
+            pendingCount = 0;
+            onMediaDatesBatch(out);
+        };
+
+        void runWithConcurrency(
+            imageItems,
+            EXIF_PROBE_CONCURRENCY,
+            cancelled,
+            async (item) => {
+                if (!item.file) return;
                 const info = await readExifInfoFromFile(item.file);
-                if (isStale(runId)) return;
-                if (info) {
-                    batch[item.key] = formatExifTimestampForLang(
-                        info.timestampMs,
-                        langRef.current
-                    );
-                    mediaTimestampsRef.current[item.key] = info.timestampMs;
-                    count += 1;
-                    if (count % 12 === 0) {
-                        onMediaDatesBatch({ ...batch });
-                    }
+                if (cancelled() || !info) return;
+                pendingBatch[item.key] = formatExifTimestampForLang(
+                    info.timestampMs,
+                    langRef.current
+                );
+                mediaTimestampsRef.current[item.key] = info.timestampMs;
+                pendingCount += 1;
+                if (pendingCount >= EXIF_BATCH_SIZE) {
+                    flushBatch();
                 }
             }
-            if (Object.keys(batch).length > 0 && !isStale(runId)) {
-                onMediaDatesBatch(batch);
-            }
-        })();
+        ).then(() => {
+            flushBatch();
+        });
     }
 }

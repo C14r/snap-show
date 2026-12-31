@@ -12,12 +12,15 @@ import {
     hashHammingDistance,
 } from '@/utils/imageAnalysis';
 
+import { cacheThumbFromBitmap } from '@/utils/thumbCache';
+
 export interface MediaCheckInput {
     key: string;
     type: 'image' | 'video';
     name: string;
     themeTitle: string;
     url: string;
+    file?: File;
     sizeBytes?: number;
     mimeType?: string;
 }
@@ -173,15 +176,48 @@ function buildDuplicateGroups(entries: AnalyzedEntry[]): MediaCheckDuplicateGrou
         if (ra !== rb) parent[rb] = ra;
     };
 
+    // Pigeonhole principle for Hamming distance <= 6 on a 64-bit dHash:
+    // split into 7 chunks (6x9 bits + 1x10 bits). Any two hashes within distance 6
+    // must share at least one identical chunk, avoiding O(n^2) comparisons on large libraries.
+    const CHUNK_COUNT = 7;
+    const getChunkKey = (hi: number, lo: number, chunkIdx: number): number => {
+        if (chunkIdx === 0) return hi & 0x1ff; // bits 0..8
+        if (chunkIdx === 1) return (hi >>> 9) & 0x1ff; // bits 9..17
+        if (chunkIdx === 2) return (hi >>> 18) & 0x1ff; // bits 18..26
+        if (chunkIdx === 3) return ((hi >>> 27) & 0x1f) | ((lo & 0xf) << 5); // bits 27..35
+        if (chunkIdx === 4) return (lo >>> 4) & 0x1ff; // bits 36..44
+        if (chunkIdx === 5) return (lo >>> 13) & 0x1ff; // bits 45..53
+        return (lo >>> 22) & 0x3ff; // bits 54..63 (10 bits)
+    };
+
+    const tables: Array<Map<number, number[]>> = Array.from(
+        { length: CHUNK_COUNT },
+        () => new Map<number, number[]>()
+    );
+    const seenStamp = new Int32Array(n);
+
     for (let i = 0; i < n; i += 1) {
         const a = entries[i];
-        for (let j = i + 1; j < n; j += 1) {
-            const b = entries[j];
-            if (
-                hashHammingDistance(a.hashHi, a.hashLo, b.hashHi, b.hashLo) <=
-                SIMILAR_HAMMING_THRESHOLD
-            ) {
-                union(i, j);
+        const stamp = i + 1;
+        for (let c = 0; c < CHUNK_COUNT; c += 1) {
+            const key = getChunkKey(a.hashHi, a.hashLo, c);
+            const bucket = tables[c].get(key);
+            if (bucket) {
+                for (let k = 0; k < bucket.length; k += 1) {
+                    const j = bucket[k];
+                    if (seenStamp[j] === stamp) continue;
+                    seenStamp[j] = stamp;
+                    const b = entries[j];
+                    if (
+                        hashHammingDistance(a.hashHi, a.hashLo, b.hashHi, b.hashLo) <=
+                        SIMILAR_HAMMING_THRESHOLD
+                    ) {
+                        union(i, j);
+                    }
+                }
+                bucket.push(i);
+            } else {
+                tables[c].set(key, [i]);
             }
         }
     }
@@ -307,7 +343,7 @@ export async function runLocalMediaCheck({
             skippedCount += 1;
         } else {
             try {
-                const decoded = await decodeImageSource(item.url);
+                const decoded = await decodeImageSource(item.url, item.file);
                 if (isCancelled()) {
                     decoded?.dispose();
                     return null;
@@ -323,6 +359,13 @@ export async function runLocalMediaCheck({
                             decoded.height,
                             blurCanvas,
                             blurCtx
+                        );
+                        // Reuse the already-decoded bitmap to populate thumbCache for free
+                        await cacheThumbFromBitmap(
+                            item.key,
+                            decoded.source,
+                            decoded.width,
+                            decoded.height
                         );
                         analyzed.push({
                             key: item.key,

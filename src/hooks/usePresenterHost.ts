@@ -69,6 +69,15 @@ export function usePresenterHost({
 
     const titleColors = getActiveTitleColors(settings);
 
+    const currentSlidePreview = useMemo(
+        () => buildPresenterSlidePreview(currentSlide, mediaRotations, mediaDates),
+        [currentSlide, mediaRotations, mediaDates]
+    );
+    const nextSlidePreview = useMemo(
+        () => buildPresenterSlidePreview(rawNextSlide, mediaRotations, mediaDates),
+        [rawNextSlide, mediaRotations, mediaDates]
+    );
+
     const snapshot: PresenterSnapshot = useMemo(
         () => ({
             lang,
@@ -82,8 +91,8 @@ export function usePresenterHost({
             overallProgressPct,
             overallProgressLabel,
             slideCounterLabel,
-            currentSlide: buildPresenterSlidePreview(currentSlide, mediaRotations, mediaDates),
-            nextSlide: buildPresenterSlidePreview(rawNextSlide, mediaRotations, mediaDates),
+            currentSlide: currentSlidePreview,
+            nextSlide: nextSlidePreview,
             titleStyle: settings.titleStyle,
             titleFont: settings.titleFont,
             titleColors,
@@ -104,10 +113,8 @@ export function usePresenterHost({
             overallProgressPct,
             overallProgressLabel,
             slideCounterLabel,
-            currentSlide,
-            rawNextSlide,
-            mediaRotations,
-            mediaDates,
+            currentSlidePreview,
+            nextSlidePreview,
         ]
     );
 
@@ -202,10 +209,10 @@ export function usePresenterHost({
         }
     }, [structuralKey]);
 
-    // Throttle frequent progress bar updates (~350ms) so BroadcastChannel stays lightweight
+    // Throttle frequent progress bar updates (~350ms) and skip when no presenter tab is connected
     useEffect(() => {
         const channel = channelRef.current;
-        if (!channel || !isStarted) return;
+        if (!channel || !isStarted || !presenterConnectedRef.current) return;
         const now = Date.now();
         if (now - lastProgressSentRef.current < 350 && progressPct < 99.9 && progressPct > 0.1) {
             return;

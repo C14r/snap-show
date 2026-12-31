@@ -19,23 +19,30 @@ export function getUpcomingSlides(
     return list;
 }
 
-export function calculateOverallProgress({
+export interface SequenceProgressBase {
+    totalSec: number;
+    elapsedBefore: number;
+    activeSec: number;
+    mediaCount: number;
+    currentMediaPos: number;
+}
+
+/**
+ * O(n) totals computed only when sequence, active slide index, or video durations change.
+ */
+export function calculateSequenceProgressBase({
     sequence,
     currentIndex,
     videoDurations,
     videoMaxDuration,
-    progressPct,
-    lang,
 }: {
     sequence: SequenceSlide[];
     currentIndex: number;
     videoDurations: Record<string, number>;
     videoMaxDuration: number;
-    progressPct: number;
-    lang: Lang;
-}): { pct: number; label: string } {
-    if (!sequence.length || currentIndex < 0) {
-        return { pct: 0, label: '' };
+}): SequenceProgressBase | null {
+    if (!sequence.length || currentIndex < 0 || currentIndex >= sequence.length) {
+        return null;
     }
 
     const getSlideSec = (s: SequenceSlide) =>
@@ -62,19 +69,64 @@ export function calculateOverallProgress({
         }
     }
 
-    const activeSec = getSlideSec(sequence[currentIndex]);
+    return {
+        totalSec,
+        elapsedBefore,
+        activeSec: getSlideSec(sequence[currentIndex]),
+        mediaCount,
+        currentMediaPos,
+    };
+}
+
+/**
+ * O(1) progress calculation run on every progress bar tick using cached sequence totals.
+ */
+export function formatOverallProgress(
+    base: SequenceProgressBase | null,
+    progressPct: number,
+    lang: Lang
+): { pct: number; label: string } {
+    if (!base) {
+        return { pct: 0, label: '' };
+    }
+
     const elapsedSec =
-        elapsedBefore + activeSec * (Math.max(0, Math.min(100, progressPct)) / 100);
-    const remainingSec = Math.max(0, totalSec - elapsedSec);
-    const pct = totalSec > 0 ? Math.min(100, (elapsedSec / totalSec) * 100) : 0;
+        base.elapsedBefore +
+        base.activeSec * (Math.max(0, Math.min(100, progressPct)) / 100);
+    const remainingSec = Math.max(0, base.totalSec - elapsedSec);
+    const pct = base.totalSec > 0 ? Math.min(100, (elapsedSec / base.totalSec) * 100) : 0;
 
     const parts: string[] = [];
-    if (mediaCount > 0 && currentMediaPos > 0) {
-        parts.push(`${currentMediaPos} / ${mediaCount}`);
+    if (base.mediaCount > 0 && base.currentMediaPos > 0) {
+        parts.push(`${base.currentMediaPos} / ${base.mediaCount}`);
     }
     if (remainingSec >= 1) {
         parts.push(formatRemainingTimeForLang(remainingSec, lang));
     }
 
     return { pct, label: parts.join(' · ') };
+}
+
+export function calculateOverallProgress({
+    sequence,
+    currentIndex,
+    videoDurations,
+    videoMaxDuration,
+    progressPct,
+    lang,
+}: {
+    sequence: SequenceSlide[];
+    currentIndex: number;
+    videoDurations: Record<string, number>;
+    videoMaxDuration: number;
+    progressPct: number;
+    lang: Lang;
+}): { pct: number; label: string } {
+    const base = calculateSequenceProgressBase({
+        sequence,
+        currentIndex,
+        videoDurations,
+        videoMaxDuration,
+    });
+    return formatOverallProgress(base, progressPct, lang);
 }

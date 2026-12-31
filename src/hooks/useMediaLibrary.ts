@@ -35,7 +35,7 @@ import {
 } from '@/utils/mediaLoader';
 import { startMediaMetadataProbing } from '@/utils/mediaProbe';
 import { parseFolderConfigFile } from '@/utils/storage';
-import { clearThumbCache } from '@/utils/thumbCache';
+import { clearThumbCache, startIdleThumbPrewarm } from '@/utils/thumbCache';
 import { buildShowZipBlob, readZipToLibrary } from '@/utils/zipShow';
 
 interface UseMediaLibraryOptions {
@@ -222,6 +222,18 @@ export function useMediaLibrary({
                           })
                         : fmt(t.folderLoaded, { name: parsed.rootFolderName })
                 );
+            }
+
+            const orderedImages = [
+                ...parsed.themes.filter((t) => t.enabled),
+                ...parsed.themes.filter((t) => !t.enabled),
+            ].flatMap((t) =>
+                t.items
+                    .filter((item) => item.type === 'image' && item.url)
+                    .map((item) => ({ key: item.key, sourceUrl: item.url, file: item.file }))
+            );
+            if (orderedImages.length > 0) {
+                startIdleThumbPrewarm(orderedImages);
             }
 
             startMediaMetadataProbing({

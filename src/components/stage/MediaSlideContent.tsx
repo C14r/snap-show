@@ -2,6 +2,7 @@ import { MutableRefObject } from 'react';
 import { MediaRotation, PlayerSettings, SequenceSlide } from '@/types/player';
 import { cleanFilenameTitle } from '@/utils/mediaLoader';
 import { getActiveTitleColors, getTitleFontConfig } from '@/utils/designPresets';
+import { getCachedThumbUrl } from '@/utils/thumbCache';
 import { SlideOverlays } from '@/components/stage/SlideOverlays';
 
 interface MediaSlideContentProps {
@@ -129,7 +130,7 @@ export function MediaSlideContent({
                     <div
                         className="absolute -inset-10 bg-cover bg-center blur-[36px] brightness-[0.38] saturate-115 scale-108 transition-transform duration-300"
                         style={{
-                            backgroundImage: `url("${item.url}")`,
+                            backgroundImage: `url("${getCachedThumbUrl(item.slideKey) || item.url}")`,
                             ...blurRotationStyle,
                         }}
                         aria-hidden="true"

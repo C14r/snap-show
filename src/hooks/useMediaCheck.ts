@@ -51,6 +51,7 @@ export function useMediaCheck({ themes, hiddenKeySet }: UseMediaCheckOptions): M
                     name: item.name,
                     themeTitle,
                     url: item.url,
+                    file: item.file,
                     sizeBytes: item.file?.size,
                     mimeType: item.file?.type,
                 });

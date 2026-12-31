@@ -23,6 +23,7 @@ import { useToast } from '@/hooks/useToast';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { Lang, getMessages, useI18n } from '@/i18n';
 import { estimateTotalDurationSec } from '@/utils/sequenceBuilder';
+import { setThumbPrewarmPaused } from '@/utils/thumbCache';
 import {
     PresenterCommand,
     getScreenExtendedState,
@@ -216,6 +217,11 @@ export default function App() {
     } = library;
 
     useWakeLock(isStarted && !overlays.setupOpen && settings.wakeLockEnabled);
+
+    // Pause idle background thumbnail generation while playback, overview, or media check is busy
+    useEffect(() => {
+        setThumbPrewarmPaused(isPlaying || overlays.overviewOpen || mediaCheck.status === 'running');
+    }, [isPlaying, overlays.overviewOpen, mediaCheck.status]);
 
     const estimatedDurationSec = useMemo(
         () => estimateTotalDurationSec(themes, settings, videoDurations, hiddenKeySet, favoriteKeySet),
@@ -438,6 +444,39 @@ export default function App() {
         toggleMute,
     });
 
+    const handlePrevTheme = useCallback(() => handleJumpToTheme(-1), [handleJumpToTheme]);
+    const handleNextTheme = useCallback(() => handleJumpToTheme(1), [handleJumpToTheme]);
+    const handleRotateCurrentCw = useCallback(
+        () => handleRotateCurrentSlide(90),
+        [handleRotateCurrentSlide]
+    );
+    const handleVolumeChange = useCallback(
+        (volume: number) => updateSettings({ volume }),
+        [updateSettings]
+    );
+    const handleStartStandby = useCallback(() => {
+        setPlayingState(true, true);
+        showControlsTemporarily();
+    }, [setPlayingState, showControlsTemporarily]);
+    const handleRestartShow = useCallback(() => handleStartOrApply('restart'), [handleStartOrApply]);
+    const handleVideoError = useCallback(
+        () => showToast(getMessages(langRef.current).toasts.videoError),
+        [showToast]
+    );
+    const handleOpenTestPattern = useCallback(
+        () => overlays.setTestPatternOpen(true),
+        [overlays.setTestPatternOpen]
+    );
+    const handleCloseTestPattern = useCallback(
+        () => overlays.setTestPatternOpen(false),
+        [overlays.setTestPatternOpen]
+    );
+    const handleCloseOverview = useCallback(() => overlays.closeOverview(true), [overlays.closeOverview]);
+    const handleRotateKeyCw = useCallback(
+        (slideKey: string) => handleRotateMediaKey(slideKey, 90),
+        [handleRotateMediaKey]
+    );
+
     const overlaysVisible = !overlays.setupOpen && !overlays.overviewOpen;
 
     return (
@@ -462,13 +501,10 @@ export default function App() {
                 onNextSlide={handleNextSlide}
                 onToggleControls={handleToggleControls}
                 onShowControls={showControlsTemporarily}
-                onStartStandby={() => {
-                    setPlayingState(true, true);
-                    showControlsTemporarily();
-                }}
-                onRestartShow={() => handleStartOrApply('restart')}
+                onStartStandby={handleStartStandby}
+                onRestartShow={handleRestartShow}
                 onToggleFullscreen={toggleFullscreen}
-                onVideoError={() => showToast(getMessages(langRef.current).toasts.videoError)}
+                onVideoError={handleVideoError}
             />
 
             <Toast message={toastMsg} visible={toastVisible} />
@@ -492,17 +528,17 @@ export default function App() {
                 )}
                 isBlackout={isBlackout}
                 isFullscreen={isFullscreen}
-                onPrevTheme={() => handleJumpToTheme(-1)}
+                onPrevTheme={handlePrevTheme}
                 onPrev={handlePrevSlide}
                 onTogglePlay={handleTogglePlay}
                 onNext={handleNextSlide}
-                onNextTheme={() => handleJumpToTheme(1)}
+                onNextTheme={handleNextTheme}
                 onSkipTrack={handleSkipTrack}
-                onRotateCurrentSlide={() => handleRotateCurrentSlide(90)}
+                onRotateCurrentSlide={handleRotateCurrentCw}
                 onToggleFavoriteCurrent={handleToggleFavoriteCurrent}
                 onHideCurrentSlide={handleHideCurrentSlide}
                 onToggleMute={toggleMute}
-                onVolumeChange={(volume) => updateSettings({ volume })}
+                onVolumeChange={handleVolumeChange}
                 onToggleBlackout={toggleBlackout}
                 onOpenOverview={overlays.openOverview}
                 onOpenSettings={overlays.openSetup}
@@ -523,11 +559,11 @@ export default function App() {
                 slideShuffle={settings.slideShuffle}
                 captionStripPrefix={settings.captionStripPrefix}
                 onSelectSlide={overlays.handleSelectOverviewSlide}
-                onRotateMediaKey={(slideKey) => handleRotateMediaKey(slideKey, 90)}
+                onRotateMediaKey={handleRotateKeyCw}
                 onToggleFavoriteKey={handleToggleFavoriteKey}
                 onReorderChapterMedia={handleReorderChapterMedia}
                 onResetChapterOrder={handleResetChapterOrder}
-                onClose={() => overlays.closeOverview(true)}
+                onClose={handleCloseOverview}
             />
 
             <SetupDialog
@@ -565,7 +601,7 @@ export default function App() {
                 onUnhideMediaKey={handleUnhideMediaKey}
                 onUnhideAllMedia={handleUnhideAllMedia}
                 onReshuffleSlides={handleReshuffleSlides}
-                onOpenTestPattern={() => overlays.setTestPatternOpen(true)}
+                onOpenTestPattern={handleOpenTestPattern}
                 onOpenOverview={overlays.handleOpenOverviewFromSetup}
                 onStartOrApply={handleStartOrApplyWithPresenter}
                 onExportZip={handleExportZip}
@@ -578,7 +614,7 @@ export default function App() {
                 safeAreaPct={settings.safeAreaPct}
                 brightnessPct={settings.brightnessPct}
                 contrastPct={settings.contrastPct}
-                onClose={() => overlays.setTestPatternOpen(false)}
+                onClose={handleCloseTestPattern}
             />
 
             <OfflineIndicator />

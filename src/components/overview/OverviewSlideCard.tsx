@@ -106,7 +106,7 @@ export function OverviewSlideCard({
         >
             {slide.type === 'image' && slide.url ? (
                 <ThumbImage
-                    cacheKey={slide.url}
+                    cacheKey={slide.slideKey}
                     sourceUrl={slide.url}
                     alt={slide.name || m.defaults.photoFallback}
                     rotation={rotation}

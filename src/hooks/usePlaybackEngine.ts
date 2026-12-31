@@ -3,7 +3,11 @@ import { Lang, formatTemplate, getMessages } from '@/i18n';
 import { PlayerSettings, SequenceSlide, ThemeGroup } from '@/types/player';
 import { useAutoHideControls } from '@/hooks/useAutoHideControls';
 import { buildSequence, findPreservedSlideIndex } from '@/utils/sequenceBuilder';
-import { calculateOverallProgress, getUpcomingSlides } from '@/utils/sequenceProgress';
+import {
+    calculateSequenceProgressBase,
+    formatOverallProgress,
+    getUpcomingSlides,
+} from '@/utils/sequenceProgress';
 
 interface AudioController {
     setPlaybackState: (
@@ -117,17 +121,20 @@ export function usePlaybackEngine({
         [sequence, currentIndex]
     );
 
-    const overallProgress = useMemo(
+    const progressBase = useMemo(
         () =>
-            calculateOverallProgress({
+            calculateSequenceProgressBase({
                 sequence,
                 currentIndex,
                 videoDurations,
                 videoMaxDuration: settings.videoMaxDuration,
-                progressPct,
-                lang,
             }),
-        [sequence, currentIndex, videoDurations, settings.videoMaxDuration, progressPct, lang]
+        [sequence, currentIndex, videoDurations, settings.videoMaxDuration]
+    );
+
+    const overallProgress = useMemo(
+        () => formatOverallProgress(progressBase, progressPct, lang),
+        [progressBase, progressPct, lang]
     );
 
     const buildCurrentSequence = useCallback(
@@ -216,7 +223,7 @@ export function usePlaybackEngine({
                 const elapsed = Date.now() - slideStartedAtRef.current;
                 const pct = startProgress + (elapsed / baseDuration) * (100 - startProgress);
                 setProgressPct(Math.min(100, pct));
-            }, 100);
+            }, 200);
 
             slideTimerRef.current = window.setTimeout(() => {
                 if (!isPlayingRef.current) return;

@@ -124,6 +124,12 @@ export function OverviewOverlay({
             .map((s) => s.slideKey);
     }, [activeChapter, sequence]);
 
+    const chapterMediaPosMap = useMemo(() => {
+        const map = new Map<string, number>();
+        chapterMediaKeys.forEach((key, idx) => map.set(key, idx));
+        return map;
+    }, [chapterMediaKeys]);
+
     const canManualReorder =
         Boolean(activeChapter) && slideShuffle === 'off' && chapterMediaKeys.length > 1;
     const hasManualOrder = Boolean(
@@ -207,8 +213,8 @@ export function OverviewOverlay({
         const sourceKey = draggedKey || e.dataTransfer.getData('text/plain');
         if (sourceKey && sourceKey !== targetKey) {
             reorderByIndices(
-                chapterMediaKeys.indexOf(sourceKey),
-                chapterMediaKeys.indexOf(targetKey)
+                chapterMediaPosMap.get(sourceKey) ?? -1,
+                chapterMediaPosMap.get(targetKey) ?? -1
             );
         }
         setDraggedKey(null);
@@ -339,7 +345,9 @@ export function OverviewOverlay({
                         {displayedEntries.map(({ slide, index }) => {
                             const isMedia = slide.type === 'image' || slide.type === 'video';
                             const isDraggable = canManualReorder && isMedia;
-                            const mediaPos = isMedia ? chapterMediaKeys.indexOf(slide.slideKey) : -1;
+                            const mediaPos = isMedia
+                                ? chapterMediaPosMap.get(slide.slideKey) ?? -1
+                                : -1;
 
                             return (
                                 <OverviewSlideCard
