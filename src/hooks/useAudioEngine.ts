@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioTrack, PlayerSettings, VideoAudioMode } from '@/types/player';
 
 interface UseAudioEngineOptions {
@@ -510,18 +510,34 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
     const trackPositionLabel =
         trackPosition.total > 1 ? `${trackPosition.current}/${trackPosition.total}` : '';
 
-    return {
-        currentTrackName,
-        trackPositionLabel,
-        setTracks,
-        preparePlaylist,
-        setPlaybackState,
-        syncVideoTransition,
-        pauseImmediate,
-        fadeOutToStop,
-        skipTrack,
-        waitForNextBeat,
-        cancelBeatWait,
-        hasAudio: trackPosition.total > 0,
-    };
+    return useMemo(
+        () => ({
+            currentTrackName,
+            trackPositionLabel,
+            setTracks,
+            preparePlaylist,
+            setPlaybackState,
+            syncVideoTransition,
+            pauseImmediate,
+            fadeOutToStop,
+            skipTrack,
+            waitForNextBeat,
+            cancelBeatWait,
+            hasAudio: trackPosition.total > 0,
+        }),
+        [
+            currentTrackName,
+            trackPositionLabel,
+            setTracks,
+            preparePlaylist,
+            setPlaybackState,
+            syncVideoTransition,
+            pauseImmediate,
+            fadeOutToStop,
+            skipTrack,
+            waitForNextBeat,
+            cancelBeatWait,
+            trackPosition.total,
+        ]
+    );
 }

@@ -44,6 +44,7 @@ export default function App() {
     const resetMediaCheckRef = useRef<() => void>(() => {});
     const resetOverlaysRef = useRef<() => void>(() => {});
     const showSetupRef = useRef<() => void>(() => {});
+    const closeSetupRef = useRef<() => void>(() => {});
     const setupOpenRef = useRef<boolean>(true);
     const overviewOpenRef = useRef<boolean>(false);
     const isPresenterConnectedRef = useRef<() => boolean>(() => false);
@@ -72,6 +73,10 @@ export default function App() {
 
     const handleShowSetup = useCallback(() => {
         showSetupRef.current();
+    }, []);
+
+    const handleCloseSetup = useCallback(() => {
+        closeSetupRef.current();
     }, []);
 
     const library = useMediaLibrary({
@@ -108,6 +113,7 @@ export default function App() {
         overviewOpenRef,
         showToast,
         onShowSetup: handleShowSetup,
+        onCloseSetup: handleCloseSetup,
     });
     resetPlaybackRef.current = playback.resetPlaybackState;
 
@@ -138,6 +144,7 @@ export default function App() {
     overviewOpenRef.current = overlays.overviewOpen;
     resetOverlaysRef.current = overlays.resetOverlays;
     showSetupRef.current = overlays.showSetup;
+    closeSetupRef.current = overlays.closeSetup;
 
     const {
         sequence,

@@ -45,6 +45,7 @@ interface UsePlaybackEngineOptions {
     overviewOpenRef: RefObject<boolean>;
     showToast: (msg: string) => void;
     onShowSetup: () => void;
+    onCloseSetup: () => void;
 }
 
 export interface BuildSequenceOverrides {
@@ -71,6 +72,7 @@ export function usePlaybackEngine({
     overviewOpenRef,
     showToast,
     onShowSetup,
+    onCloseSetup,
 }: UsePlaybackEngineOptions) {
     const [sequence, setSequence] = useState<SequenceSlide[]>([]);
     const [currentIndex, setCurrentIndex] = useState<number>(-1);
@@ -167,9 +169,10 @@ export function usePlaybackEngine({
         ]
     );
 
+    const cancelBeatWait = audio.cancelBeatWait;
     const clearSlideTimers = useCallback(() => {
         beatWaitGenRef.current += 1;
-        audio.cancelBeatWait();
+        cancelBeatWait();
         if (slideTimerRef.current !== null) {
             window.clearTimeout(slideTimerRef.current);
             slideTimerRef.current = null;
@@ -178,9 +181,11 @@ export function usePlaybackEngine({
             window.clearInterval(progressTimerRef.current);
             progressTimerRef.current = null;
         }
-    }, [audio]);
+    }, [cancelBeatWait]);
 
-    useEffect(() => clearSlideTimers, [clearSlideTimers]);
+    const clearSlideTimersRef = useRef(clearSlideTimers);
+    clearSlideTimersRef.current = clearSlideTimers;
+    useEffect(() => () => clearSlideTimersRef.current(), []);
 
     useEffect(() => {
         const handleFsChange = () => {
@@ -559,9 +564,9 @@ export function usePlaybackEngine({
 
             setSequence(newSeq);
             sequenceRef.current = newSeq;
-            setupOpenRef.current = false;
             setIsStarted(true);
             isStartedRef.current = true;
+            onCloseSetup();
             setControlsVisibleSync(true);
 
             if (mode === 'apply' && prevSlide) {
@@ -628,10 +633,10 @@ export function usePlaybackEngine({
             clearSlideTimers,
             goToSlide,
             langRef,
+            onCloseSetup,
             scheduleSlideAdvance,
             setControlsVisibleSync,
             settingsRef,
-            setupOpenRef,
             showControlsTemporarily,
             showToast,
         ]
