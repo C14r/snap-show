@@ -123,6 +123,7 @@ export interface AudioTrack {
     url: string;
     file?: File;
     relativePath?: string;
+    themeId?: string;
 }
 
 export interface ZipProgress {
@@ -172,6 +173,8 @@ export const VIDEO_EXTS = new Set(['mp4', 'webm', 'mov']);
 export const AUDIO_EXTS = new Set(['mp3', 'm4a', 'wav', 'ogg', 'flac']);
 export const AUDIO_FOLDER_NAMES = new Set(['musik', 'music', 'audio']);
 export const FOLDER_CONFIG_FILENAME = 'snapshow.json';
+export const NOTES_FILENAME = 'notes.md';
+export const ALT_NOTES_FILENAMES = new Set(['notes.md', 'moderation.md']);
 
 export const DEFAULT_TITLE_STYLE_COLORS: TitleStyleColorsMap = {
     accent: { accentColor: '#f97316', textColor: '#ffffff' },

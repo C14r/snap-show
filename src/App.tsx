@@ -28,6 +28,7 @@ import { estimateTotalDurationSec } from '@/utils/sequenceBuilder';
 import { setThumbPrewarmPaused } from '@/utils/thumbCache';
 import {
     PresenterCommand,
+    PresenterNotice,
     getScreenExtendedState,
     openPresenterTab,
 } from '@/utils/presenterChannel';
@@ -39,6 +40,8 @@ export default function App() {
     langRef.current = lang;
 
     const [isMuted, setIsMuted] = useState<boolean>(false);
+    const [presenterNotice, setPresenterNotice] = useState<PresenterNotice | null>(null);
+    const presenterNoticeIdRef = useRef<number>(0);
 
     const resetPlaybackRef = useRef<() => void>(() => {});
     const resetMediaCheckRef = useRef<() => void>(() => {});
@@ -197,7 +200,11 @@ export default function App() {
         hiddenMediaKeys,
         mediaRotations,
         chapterMediaOrders,
+        presenterNotes,
+        mediaCaptions,
         audioFiles,
+        mainAudioFiles,
+        chapterAudioCounts,
         videoDurations,
         totalAudioDurationSec,
         mediaDates,
@@ -222,6 +229,11 @@ export default function App() {
         handleUnhideMediaKey,
         handleUnhideAllMedia,
         handleRotateMediaKey,
+        handleSetPresenterNote,
+        handleSetMediaCaption,
+        handleImportNotesMarkdown,
+        handleImportNotesFile,
+        handleExportNotes,
         handleExportZip,
         handleExportFolderConfig,
         handleImportFolderConfigFile,
@@ -427,10 +439,94 @@ export default function App() {
         [currentIndexRef, handleRotateMediaKey, sequenceRef, showControlsTemporarily]
     );
 
+    const pushPresenterNotice = useCallback((message: string, kind: 'info' | 'warning' = 'info') => {
+        presenterNoticeIdRef.current += 1;
+        setPresenterNotice({ id: presenterNoticeIdRef.current, kind, message });
+    }, []);
+
+    const handlePrevTrack = useCallback(() => {
+        const prevName = audio.skipTrack(-1);
+        if (prevName) {
+            showToast(`♪ ${prevName}`);
+        }
+        playback.showControlsTemporarily();
+    }, [audio, playback, showToast]);
+
     const handlePresenterCommand = useCallback(
         (command: PresenterCommand) => {
+            const msgs = getMessages(langRef.current);
+
+            if (command.type === 'setPresenterNote') {
+                handleSetPresenterNote(command.slideKey, command.text);
+                return;
+            }
+            if (command.type === 'setMediaCaption') {
+                handleSetMediaCaption(command.slideKey, command.text);
+                return;
+            }
+            if (command.type === 'importNotesMarkdown') {
+                const res = handleImportNotesMarkdown(command.markdown, command.mode);
+                if (res.matchedCount === 0) {
+                    pushPresenterNotice(msgs.toasts.notesImportNone, 'warning');
+                } else if (res.unmatched.length > 0) {
+                    pushPresenterNotice(
+                        fmt(msgs.toasts.notesImportPartial, {
+                            matched: res.matchedCount,
+                            unmatched: res.unmatched.length,
+                        }),
+                        'warning'
+                    );
+                } else {
+                    pushPresenterNotice(fmt(msgs.toasts.notesImported, { count: res.matchedCount }));
+                }
+                return;
+            }
+            if (command.type === 'exportNotes') {
+                void handleExportNotes();
+                return;
+            }
+            if (command.type === 'toggleTestPattern') {
+                overlays.setTestPatternOpen((prev) => !prev);
+                return;
+            }
+            if (command.type === 'toggleFullscreen') {
+                if (!document.fullscreenElement) {
+                    const el = document.documentElement;
+                    if (typeof el.requestFullscreen !== 'function') {
+                        pushPresenterNotice(msgs.presenter.fullscreenUnsupported, 'warning');
+                        return;
+                    }
+                    el.requestFullscreen().catch(() => {
+                        pushPresenterNotice(msgs.presenter.fullscreenBlocked, 'warning');
+                    });
+                } else {
+                    document.exitFullscreen?.().catch(() => {
+                        pushPresenterNotice(msgs.presenter.fullscreenBlocked, 'warning');
+                    });
+                }
+                return;
+            }
+            if (command.type === 'toggleMute') {
+                toggleMute();
+                return;
+            }
+            if (command.type === 'setVolume') {
+                const clamped = Math.max(0, Math.min(100, Math.round(command.volume)));
+                updateSettings({ volume: clamped });
+                return;
+            }
+            if (command.type === 'prevTrack') {
+                handlePrevTrack();
+                return;
+            }
+            if (command.type === 'nextTrack') {
+                handleSkipTrack();
+                return;
+            }
+
             if (!isStartedRef.current) return;
-            switch (command) {
+
+            switch (command.type) {
                 case 'togglePlay':
                     handleTogglePlay();
                     break;
@@ -440,21 +536,83 @@ export default function App() {
                 case 'next':
                     handleNextSlide();
                     break;
+                case 'prevTheme':
+                    handleJumpToTheme(-1);
+                    break;
+                case 'nextTheme':
+                    handleJumpToTheme(1);
+                    break;
+                case 'goToSlide':
+                    if (command.index >= 0 && command.index < sequenceRef.current.length) {
+                        if (overlays.overviewOpenRef.current) {
+                            overlays.handleSelectOverviewSlide(command.index);
+                        } else {
+                            playback.goToSlide(command.index);
+                            playback.showControlsTemporarily();
+                        }
+                    }
+                    break;
                 case 'toggleBlackout':
                     toggleBlackout();
                     break;
                 case 'restart':
                     handleStartOrApply('restart');
                     break;
+                case 'toggleFavoriteCurrent':
+                    handleToggleFavoriteCurrent();
+                    break;
+                case 'rotateCurrentSlide':
+                    handleRotateCurrentSlide(command.delta ?? 90);
+                    break;
+                case 'hideCurrentSlide': {
+                    const active = sequenceRef.current[currentIndexRef.current];
+                    handleHideCurrentSlide();
+                    if (active && (active.type === 'image' || active.type === 'video')) {
+                        pushPresenterNotice(
+                            fmt(msgs.toasts.itemHidden, {
+                                name: active.name || msgs.defaults.mediaFallback,
+                            })
+                        );
+                    }
+                    break;
+                }
+                case 'toggleOverview':
+                    if (overlays.overviewOpenRef.current) {
+                        overlays.closeOverview(true);
+                    } else if (!overlays.setupOpenRef.current) {
+                        overlays.openOverview();
+                    } else {
+                        overlays.closeSetup();
+                        overlays.openOverview();
+                    }
+                    break;
             }
         },
         [
+            currentIndexRef,
+            fmt,
+            handleHideCurrentSlide,
+            handleImportNotesMarkdown,
+            handleExportNotes,
+            handleJumpToTheme,
             handleNextSlide,
             handlePrevSlide,
+            handlePrevTrack,
+            handleRotateCurrentSlide,
+            handleSetMediaCaption,
+            handleSetPresenterNote,
+            handleSkipTrack,
             handleStartOrApply,
+            handleToggleFavoriteCurrent,
             handleTogglePlay,
             isStartedRef,
+            overlays,
+            playback,
+            pushPresenterNotice,
+            sequenceRef,
             toggleBlackout,
+            toggleMute,
+            updateSettings,
         ]
     );
 
@@ -465,11 +623,24 @@ export default function App() {
         currentIndex,
         mediaRotations,
         mediaDates,
+        mediaCaptions,
+        favoriteKeySet,
+        presenterNotes,
         isStarted,
         isPlaying,
         isStandby,
         showEnded,
         isBlackout,
+        currentTrackName: audio.currentTrackName,
+        trackPositionLabel: audio.trackPositionLabel,
+        hasAudio: audio.hasAnyAudio,
+        hasMultipleTracks: Boolean(audio.trackPositionLabel),
+        isMuted,
+        overviewOpen: overlays.overviewOpen,
+        testPatternOpen: overlays.testPatternOpen,
+        setupOpen: overlays.setupOpen,
+        isFullscreen,
+        notice: presenterNotice,
         progressPct,
         overallProgressPct: overallProgress.pct,
         overallProgressLabel: overallProgress.label,
@@ -561,6 +732,7 @@ export default function App() {
                 settings={settings}
                 mediaDates={mediaDates}
                 mediaRotations={mediaRotations}
+                mediaCaptions={mediaCaptions}
                 isPlaying={isPlaying}
                 isStandby={isStandby}
                 isMuted={isMuted}
@@ -590,7 +762,7 @@ export default function App() {
                 currentSlide={currentSlide}
                 currentTrackName={audio.currentTrackName}
                 trackPositionLabel={audio.trackPositionLabel}
-                hasMultipleTracks={audioFiles.length > 1}
+                hasMultipleTracks={Boolean(audio.trackPositionLabel)}
                 isPlaying={isPlaying}
                 isMuted={isMuted}
                 volume={settings.volume}
@@ -627,12 +799,14 @@ export default function App() {
                 openedFromSetup={overlays.openedOverviewFromSetup}
                 videoDurations={videoDurations}
                 mediaRotations={mediaRotations}
+                mediaCaptions={mediaCaptions}
                 favoriteMediaKeys={favoriteKeySet}
                 chapterMediaOrders={chapterMediaOrders}
                 slideShuffle={settings.slideShuffle}
                 captionStripPrefix={settings.captionStripPrefix}
                 onSelectSlide={overlays.handleSelectOverviewSlide}
                 onRotateMediaKey={handleRotateKeyCw}
+                onSetMediaCaption={handleSetMediaCaption}
                 onToggleFavoriteKey={handleToggleFavoriteKey}
                 onReorderChapterMedia={handleReorderChapterMedia}
                 onResetChapterOrder={handleResetChapterOrder}
@@ -650,7 +824,9 @@ export default function App() {
                 lastSavedFolderName={lastSavedFolder?.name ?? null}
                 themes={themes}
                 hiddenMediaKeys={hiddenMediaKeys}
-                audioFiles={audioFiles}
+                audioFiles={mainAudioFiles}
+                chapterAudioCounts={chapterAudioCounts}
+                totalAudioCount={audioFiles.length}
                 totalAudioDurationSec={totalAudioDurationSec}
                 gpsStats={gpsStats}
                 settings={settings}
@@ -682,6 +858,11 @@ export default function App() {
                 onExportZip={handleExportZip}
                 onExportFolderConfig={handleExportFolderConfig}
                 onImportFolderConfigFile={handleImportFolderConfigFile}
+                notesCount={Object.keys(presenterNotes).length}
+                onExportNotes={() => {
+                    void handleExportNotes();
+                }}
+                onImportNotesFile={handleImportNotesFile}
                 onFitDurationToMusic={handleFitDurationToMusic}
             />
 

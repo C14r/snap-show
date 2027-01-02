@@ -79,6 +79,10 @@ export function HelpTabContent() {
                             snapshow.json{' '}
                             <span className="text-[#7c7c86] font-sans text-xs">{h.treeConfigNote}</span>
                         </div>
+                        <div className="pl-4 text-[#fb923c]">
+                            notes.md{' '}
+                            <span className="text-[#7c7c86] font-sans text-xs">{h.treeNotesNote}</span>
+                        </div>
                     </div>
 
                     <div className="divide-y divide-[#2a2a30]">
@@ -162,7 +166,46 @@ export function HelpTabContent() {
                 </div>
             </section>
 
-            {/* 4. Projector tips, audio ducking & workflow */}
+            {/* 4. Presenter view & speaker notes */}
+            <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
+                <div>
+                    <h3 className="text-[0.98rem] font-semibold text-[#f4f4f5]">
+                        {h.notesHelpTitle}
+                    </h3>
+                    <p className="text-sm text-[#a1a1aa] mt-1">{h.notesHelpDesc}</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                    <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg p-3.5 text-xs text-[#9c9ca6] leading-relaxed flex flex-col gap-2">
+                        <div>
+                            <div className="text-sm font-semibold text-[#f4f4f5]">
+                                {h.notesHelpPresenterHeading}
+                            </div>
+                            <p className="mt-1">{h.notesHelpPresenterDesc}</p>
+                        </div>
+                        <div className="pt-2 border-t border-[#2a2a30]">
+                            <div className="text-sm font-semibold text-[#f4f4f5]">
+                                {h.notesHelpFilesHeading}
+                            </div>
+                            <p className="mt-1">{h.notesHelpFilesDesc}</p>
+                        </div>
+                    </div>
+
+                    <div className="bg-[#0f0f12] border border-[#2a2a30] rounded-lg p-3.5 text-xs leading-relaxed flex flex-col gap-2">
+                        <div className="text-sm font-semibold text-[#f4f4f5]">
+                            {h.notesHelpFormatHeading}
+                        </div>
+                        <pre className="font-mono text-[#e4e4e7] leading-6 overflow-x-auto whitespace-pre-wrap">
+                            {h.notesHelpExample}
+                        </pre>
+                        <p className="text-[#9c9ca6] pt-1 border-t border-[#2a2a30]">
+                            {h.notesHelpFormatHint}
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            {/* 5. Projector tips, audio ducking & workflow */}
             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">
                 <h3 className="text-[0.98rem] font-semibold text-[#f4f4f5]">{h.tipsTitle}</h3>
 
@@ -208,7 +251,7 @@ export function HelpTabContent() {
 
             {/* Copyright & GitHub */}
             <div className="flex items-center justify-between gap-3 flex-wrap px-1 pt-1 text-xs text-[#8e8e98]">
-                <span>© 2026 C14r · SnapShow</span>
+                <span>© {new Date().getFullYear()} C14r · SnapShow</span>
                 <a
                     href="https://github.com/C14r/snap-show"
                     target="_blank"

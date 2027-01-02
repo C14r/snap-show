@@ -6,7 +6,10 @@ import {
     PRESENTER_CHANNEL_NAME,
     PresenterCommand,
     PresenterMessage,
+    PresenterNotice,
+    PresenterOutlinePayload,
     PresenterSnapshot,
+    buildPresenterOutline,
     buildPresenterSlidePreview,
     isPresenterChannelSupported,
 } from '@/utils/presenterChannel';
@@ -18,11 +21,24 @@ interface UsePresenterHostOptions {
     currentIndex: number;
     mediaRotations: Record<string, MediaRotation>;
     mediaDates: Record<string, string>;
+    mediaCaptions: Record<string, string>;
+    favoriteKeySet: Set<string>;
+    presenterNotes: Record<string, string>;
     isStarted: boolean;
     isPlaying: boolean;
     isStandby: boolean;
     showEnded: boolean;
     isBlackout: boolean;
+    currentTrackName: string;
+    trackPositionLabel: string;
+    hasAudio: boolean;
+    hasMultipleTracks: boolean;
+    isMuted: boolean;
+    overviewOpen: boolean;
+    testPatternOpen: boolean;
+    setupOpen: boolean;
+    isFullscreen: boolean;
+    notice: PresenterNotice | null;
     progressPct: number;
     overallProgressPct: number;
     overallProgressLabel: string;
@@ -36,11 +52,24 @@ export function usePresenterHost({
     currentIndex,
     mediaRotations,
     mediaDates,
+    mediaCaptions,
+    favoriteKeySet,
+    presenterNotes,
     isStarted,
     isPlaying,
     isStandby,
     showEnded,
     isBlackout,
+    currentTrackName,
+    trackPositionLabel,
+    hasAudio,
+    hasMultipleTracks,
+    isMuted,
+    overviewOpen,
+    testPatternOpen,
+    setupOpen,
+    isFullscreen,
+    notice,
     progressPct,
     overallProgressPct,
     overallProgressLabel,
@@ -70,12 +99,26 @@ export function usePresenterHost({
     const titleColors = getActiveTitleColors(settings);
 
     const currentSlidePreview = useMemo(
-        () => buildPresenterSlidePreview(currentSlide, mediaRotations, mediaDates),
-        [currentSlide, mediaRotations, mediaDates]
+        () => buildPresenterSlidePreview(currentSlide, mediaRotations, mediaDates, mediaCaptions),
+        [currentSlide, mediaRotations, mediaDates, mediaCaptions]
     );
     const nextSlidePreview = useMemo(
-        () => buildPresenterSlidePreview(rawNextSlide, mediaRotations, mediaDates),
-        [rawNextSlide, mediaRotations, mediaDates]
+        () => buildPresenterSlidePreview(rawNextSlide, mediaRotations, mediaDates, mediaCaptions),
+        [rawNextSlide, mediaRotations, mediaDates, mediaCaptions]
+    );
+
+    const canCurateCurrent = Boolean(
+        !isBlackout &&
+            currentSlide &&
+            (currentSlide.type === 'image' || currentSlide.type === 'video')
+    );
+    const canFavoriteCurrent = Boolean(
+        !isBlackout && currentSlide && currentSlide.type === 'image'
+    );
+    const isCurrentFavorite = Boolean(
+        currentSlide &&
+            currentSlide.type === 'image' &&
+            favoriteKeySet.has(currentSlide.slideKey)
     );
 
     const snapshot: PresenterSnapshot = useMemo(
@@ -87,16 +130,32 @@ export function usePresenterHost({
             showEnded,
             isBlackout,
             showLoop: settings.showLoop,
+            currentIndex,
+            totalSlides: sequence.length,
             progressPct,
             overallProgressPct,
             overallProgressLabel,
             slideCounterLabel,
             currentSlide: currentSlidePreview,
             nextSlide: nextSlidePreview,
+            isCurrentFavorite,
+            canFavoriteCurrent,
+            canCurateCurrent,
+            currentTrackName,
+            trackPositionLabel,
+            hasAudio,
+            hasMultipleTracks,
+            isMuted,
+            volume: settings.volume,
+            overviewOpen,
+            testPatternOpen,
+            setupOpen,
+            isFullscreen,
             titleStyle: settings.titleStyle,
             titleFont: settings.titleFont,
             titleColors,
             routeMapShowDistance: settings.routeMapShowDistance,
+            notice,
             updatedAt: Date.now(),
         }),
         [
@@ -107,21 +166,55 @@ export function usePresenterHost({
             showEnded,
             isBlackout,
             settings.showLoop,
+            settings.volume,
             settings.titleStyle,
             settings.titleFont,
             settings.routeMapShowDistance,
-            titleColors,
+            currentIndex,
+            sequence.length,
             progressPct,
             overallProgressPct,
             overallProgressLabel,
             slideCounterLabel,
             currentSlidePreview,
             nextSlidePreview,
+            isCurrentFavorite,
+            canFavoriteCurrent,
+            canCurateCurrent,
+            currentTrackName,
+            trackPositionLabel,
+            hasAudio,
+            hasMultipleTracks,
+            isMuted,
+            overviewOpen,
+            testPatternOpen,
+            setupOpen,
+            isFullscreen,
+            titleColors,
+            notice,
         ]
     );
 
+    const outlinePayload: PresenterOutlinePayload = useMemo(() => {
+        const { outlineSlides, chapters } = buildPresenterOutline(
+            sequence,
+            mediaRotations,
+            favoriteKeySet,
+            presenterNotes
+        );
+        return {
+            outlineSlides,
+            chapters,
+            presenterNotes,
+            mediaCaptions,
+            updatedAt: Date.now(),
+        };
+    }, [sequence, mediaRotations, favoriteKeySet, presenterNotes, mediaCaptions]);
+
     const snapshotRef = useRef<PresenterSnapshot>(snapshot);
     snapshotRef.current = snapshot;
+    const outlineRef = useRef<PresenterOutlinePayload>(outlinePayload);
+    outlineRef.current = outlinePayload;
 
     // Create channel once and respond immediately to requests/commands
     useEffect(() => {
@@ -142,12 +235,25 @@ export function usePresenterHost({
             }
         };
 
+        const postOutline = () => {
+            try {
+                const msg: PresenterMessage = {
+                    type: 'OUTLINE',
+                    payload: { ...outlineRef.current, updatedAt: Date.now() },
+                };
+                channel.postMessage(msg);
+            } catch {
+                // Ignore closed channel errors
+            }
+        };
+
         const handleMessage = (event: MessageEvent<PresenterMessage>) => {
             const data = event.data;
             if (!data || typeof data !== 'object') return;
             if (data.type === 'REQUEST_STATE') {
                 presenterConnectedRef.current = true;
                 postState();
+                postOutline();
             } else if (data.type === 'CLIENT_BYE') {
                 presenterConnectedRef.current = false;
             } else if (data.type === 'COMMAND' && data.command) {
@@ -168,6 +274,7 @@ export function usePresenterHost({
         channel.addEventListener('message', handleMessage);
         window.addEventListener('beforeunload', handleBeforeUnload);
         postState();
+        postOutline();
 
         return () => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -178,7 +285,7 @@ export function usePresenterHost({
         };
     }, []);
 
-    // Broadcast structural state changes immediately (slide, status, language, design, rotation)
+    // Broadcast structural state changes immediately (slide, status, audio, overlays, design, notice)
     const structuralKey = [
         snapshot.lang,
         snapshot.isStarted ? 1 : 0,
@@ -187,17 +294,34 @@ export function usePresenterHost({
         snapshot.showEnded ? 1 : 0,
         snapshot.isBlackout ? 1 : 0,
         snapshot.showLoop ? 1 : 0,
+        snapshot.currentIndex,
+        snapshot.totalSlides,
         snapshot.slideCounterLabel,
         snapshot.currentSlide?.slideKey ?? '',
         snapshot.currentSlide?.rotation ?? 0,
         snapshot.currentSlide?.exifDate ?? '',
+        snapshot.currentSlide?.caption ?? '',
         snapshot.nextSlide?.slideKey ?? '',
         snapshot.nextSlide?.rotation ?? 0,
+        snapshot.isCurrentFavorite ? 1 : 0,
+        snapshot.canFavoriteCurrent ? 1 : 0,
+        snapshot.canCurateCurrent ? 1 : 0,
+        snapshot.currentTrackName,
+        snapshot.trackPositionLabel,
+        snapshot.hasAudio ? 1 : 0,
+        snapshot.hasMultipleTracks ? 1 : 0,
+        snapshot.isMuted ? 1 : 0,
+        snapshot.volume,
+        snapshot.overviewOpen ? 1 : 0,
+        snapshot.testPatternOpen ? 1 : 0,
+        snapshot.setupOpen ? 1 : 0,
+        snapshot.isFullscreen ? 1 : 0,
         snapshot.titleStyle,
         snapshot.titleFont,
         snapshot.titleColors.accentColor,
         snapshot.titleColors.textColor,
         snapshot.routeMapShowDistance ? 1 : 0,
+        snapshot.notice?.id ?? 0,
     ].join('|');
 
     useEffect(() => {
@@ -211,6 +335,18 @@ export function usePresenterHost({
             // Ignore closed channel errors
         }
     }, [structuralKey]);
+
+    // Broadcast outline & notes separately whenever sequence, favorites, rotations, or notes change
+    useEffect(() => {
+        const channel = channelRef.current;
+        if (!channel) return;
+        try {
+            const msg: PresenterMessage = { type: 'OUTLINE', payload: outlineRef.current };
+            channel.postMessage(msg);
+        } catch {
+            // Ignore closed channel errors
+        }
+    }, [outlinePayload]);
 
     // Throttle frequent progress bar updates (~350ms) and skip when no presenter tab is connected
     useEffect(() => {

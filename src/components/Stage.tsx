@@ -14,6 +14,7 @@ interface StageProps {
     settings: PlayerSettings;
     mediaDates: Record<string, string>;
     mediaRotations: Record<string, MediaRotation>;
+    mediaCaptions: Record<string, string>;
     isPlaying: boolean;
     isStandby: boolean;
     isMuted: boolean;
@@ -46,6 +47,7 @@ export const Stage = memo(function Stage({
     settings,
     mediaDates,
     mediaRotations,
+    mediaCaptions,
     isPlaying,
     isStandby,
     isMuted,
@@ -311,6 +313,7 @@ export const Stage = memo(function Stage({
                 isCurrentActive={isCurrentActive}
                 settings={settings}
                 exifDate={exifDate}
+                customCaption={mediaCaptions[item.slideKey]}
                 rotation={mediaRotations[item.slideKey] ?? 0}
                 stageSize={stageSize}
                 isMuted={isMuted}

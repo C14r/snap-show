@@ -23,6 +23,7 @@ interface AudioController {
     fadeOutToStop: (ms: number) => void;
     pauseImmediate: () => void;
     preparePlaylist: (shuffle: boolean, restart: boolean) => void;
+    setActiveTheme?: (themeId: string | null) => void;
     skipTrack: (delta: number) => string | null;
     waitForNextBeat: (maxWaitMs?: number) => Promise<boolean>;
     cancelBeatWait: () => void;
@@ -265,6 +266,11 @@ export function usePlaybackEngine({
                     setCurrentIndex(nextIdx);
                     setTransitionNonce((n) => n + 1);
                     setProgressPct(0);
+                    audio.setActiveTheme?.(
+                        nextSlide.type === 'intro' || nextSlide.type === 'outro'
+                            ? null
+                            : nextSlide.themeId || null
+                    );
                     audio.syncVideoTransition(
                         nextSlide.type === 'video',
                         settingsRef.current.videoAudioMode,
@@ -317,6 +323,9 @@ export function usePlaybackEngine({
             setTransitionNonce((n) => n + 1);
             setProgressPct(0);
 
+            audio.setActiveTheme?.(
+                slide.type === 'intro' || slide.type === 'outro' ? null : slide.themeId || null
+            );
             audio.syncVideoTransition(
                 slide.type === 'video',
                 settingsRef.current.videoAudioMode,
@@ -580,6 +589,11 @@ export function usePlaybackEngine({
                 setCurrentIndex(preservedIdx);
 
                 if (sameSlide) {
+                    audio.setActiveTheme?.(
+                        preservedSlide.type === 'intro' || preservedSlide.type === 'outro'
+                            ? null
+                            : preservedSlide.themeId || null
+                    );
                     audio.syncVideoTransition(
                         preservedSlide.type === 'video',
                         settingsRef.current.videoAudioMode,

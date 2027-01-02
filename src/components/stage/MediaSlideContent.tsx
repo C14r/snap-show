@@ -11,6 +11,7 @@ interface MediaSlideContentProps {
     isCurrentActive: boolean;
     settings: PlayerSettings;
     exifDate: string;
+    customCaption?: string;
     rotation: MediaRotation;
     stageSize: { width: number; height: number };
     isMuted: boolean;
@@ -32,6 +33,7 @@ export function MediaSlideContent({
     isCurrentActive,
     settings,
     exifDate,
+    customCaption,
     rotation,
     stageSize,
     isMuted,
@@ -49,7 +51,8 @@ export function MediaSlideContent({
     const isVideoLayer = item.type === 'video';
     const useBlur = settings.portraitMode === 'blur';
 
-    const showCaption = settings.captionMode !== 'off';
+    const trimmedCaption = customCaption?.trim() || '';
+    const showCaption = Boolean(trimmedCaption) || settings.captionMode !== 'off';
     const showMiniCategory = Boolean(settings.showSlideCategory && item.themeTitle);
     const showBottomCaptionChapter =
         showCaption && settings.captionMode === 'chapter_filename' && !showMiniCategory;
@@ -64,6 +67,7 @@ export function MediaSlideContent({
     const cleanedFilename = item.name
         ? cleanFilenameTitle(item.name, settings.captionStripPrefix)
         : '';
+    const displayCaption = trimmedCaption || cleanedFilename;
 
     const isGallery = settings.mediaFrame === 'gallery';
     const galleryPadX = isGallery
@@ -246,7 +250,7 @@ export function MediaSlideContent({
                                 >
                                     <img
                                         src={item.url}
-                                        alt={cleanedFilename || item.name || photoFallbackLabel}
+                                        alt={displayCaption || item.name || photoFallbackLabel}
                                         referrerPolicy="no-referrer"
                                         style={mediaFilterStyle}
                                         className={
@@ -265,7 +269,7 @@ export function MediaSlideContent({
 
             <SlideOverlays
                 themeTitle={item.themeTitle}
-                cleanedFilename={cleanedFilename}
+                cleanedFilename={displayCaption}
                 exifDate={exifDate}
                 cornerInsetPct={cornerInsetPct}
                 titleFontConfig={titleFontConfig}

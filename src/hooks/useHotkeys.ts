@@ -58,6 +58,7 @@ export function useHotkeys({
 
             if (e.key === 'Escape') {
                 if (overviewOpenRef.current) {
+                    if (inInput) return;
                     closeOverview(true);
                 } else if (isBlackoutRef.current && !setupOpenRef.current) {
                     toggleBlackout();

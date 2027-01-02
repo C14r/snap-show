@@ -16,12 +16,14 @@ Planned and possible future improvements for **SnapShow**.
 - [x] **Lossless ZIP Packaging**: Export and import the entire show folder (including hidden media, music, and `snapshow.json`) 100% locally in the browser via `fflate`.
 - [x] **Clean 6-Tab Settings Dialog**: Single-word tabs (*Media*, *Slides*, *Design*, *Audio*, *Controls*, *Help*) plus live volume slider in the control bar.
 
-## Planned for v1.1
+## v1.1
 
-- [x] **Presenter View (Second Screen)**: Control window on your laptop (`/?view=presenter`) showing current and next slide previews, clock, remaining time, progress, Play/Pause, Previous/Next, and blackout — synced locally via `BroadcastChannel` while the projector displays only the clean stage.
-- [ ] **Custom Photo Captions**: Optional short captions per photo stored in `snapshow.json` without renaming files.
-- [ ] **Per-Chapter Music**: Optional chapter-specific audio tracks or playlists stored inside individual subfolders with smooth crossfading.
+- [x] **Expanded Presenter View (Second Screen)**: Control window on your laptop (`/?view=presenter`) with current and next slide previews, clock, remaining time, full control bar parity (chapter, slide, blackout, favorite, rotate 90°, hide), searchable chapter & slide jump strip with expandable grid, full music deck (volume, mute, track skip, title), and remote projector controls for overview, test pattern, and fullscreen — synced locally via `BroadcastChannel`.
+- [x] **Presenter Notes (`notes.md`)**: Human-readable Markdown notes saved separately from `snapshow.json` (with legacy fallback), auto-loaded/auto-saved in folders and ZIPs (`moderation.md` also recognized), Read/Edit toggle in Presenter View (defaulting to Read mode with safe formatting and cue callouts), plus import (Merge / Replace + match report) and export in both *Media* and Presenter View.
+- [x] **Split Save & Share Section**: Clean three-row layout in the *Media* tab (**Complete ZIP**, **Settings**, **Presenter notes**) with plain, end-user-friendly wording.
 - [x] **Pre-Show Media Check**: Compact notice in the *Media* tab for exact/similar duplicates, coarse blur, unplayable video codecs in the current browser, and unusually large files.
+- [x] **Custom Photo Captions**: Optional short captions per photo/video edited in Slide Overview or Presenter View, always shown on stage when set, and stored in `snapshow.json` without renaming files.
+- [x] **Per-Chapter Music**: Optional chapter-specific audio tracks stored directly in a chapter folder or in `musik/` / `music/` / `audio/` inside it, with smooth crossfading and seamless resume of the main playlist.
 
 ## Later / Optional
 

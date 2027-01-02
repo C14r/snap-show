@@ -3,6 +3,22 @@
 All notable changes to **SnapShow** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] - 2027-01-02
+
+### Added
+- **Custom Photo Captions**: Optional captions per photo or video editable inline in both the **Slide Overview** and **Presenter View**. Custom captions are always displayed on stage whenever present (replacing raw filenames) and are persisted in `snapshow.json` (including ZIP remapping and auto-save).
+- **Per-Chapter Music**: Automatic recognition of chapter-specific audio files placed directly inside a chapter folder or inside a `musik/` / `music/` / `audio/` subfolder within it. Switches with smooth dual-deck crossfading and resumes the main playlist seamlessly at its previous track and playback position for chapters without custom music.
+- **Expanded Presenter View (`/?view=presenter`)**: Upgraded second-screen control console with full control-bar parity (play/pause, slide & chapter navigation, blackout, favorite, 90° rotate, hide), searchable chapter & slide jump strip with expandable grid view, complete music deck (volume, mute, previous/next track, current track title), and remote projector controls for slide overview, alignment test pattern, and fullscreen (with clear notice if blocked by browser gesture rules).
+- **Presenter Notes (`notes.md`)**: Per-slide speaker notes stored separately as human-readable Markdown (`notes.md`, with `moderation.md` supported on import), automatically loaded from folders and ZIP archives and saved back in writable folders (Chrome/Edge) and ZIP exports. Includes a formatted **Read** view (bold, italic, inline code, lists, blockquotes, dividers, and highlighted cues like `[PAUSE]`, `[TIPP]`, `[HINWEIS]`, `[NOTE]`, `[CUE]`, `[STOP]`), an **Edit** mode, and import/export with **Merge / Replace** choice and match/unmatched summary in both *Media* and Presenter View.
+- **In-App Help for Presenter View & Notes**: Added `notes.md` to the folder tree and a dedicated *Presenter View & Speaker Notes* guide section in the *Help* tab (German & English).
+
+### Changed
+- **Storage Separation**: Stopped writing `presenterNotes` into `snapshow.json` in favor of `notes.md`, while preserving read compatibility with legacy `snapshow.json` notes when no `notes.md` is present.
+- **Cleaner Presenter Notes UX**: Notes now always open in **Read** mode by default; removed redundant Markdown syntax hints and verbose placeholder text, moving the compact *Saved* indicator into the notes header.
+- **Split Save & Share Section**: Divided *Media → Save & Share* into three clear rows (**Complete ZIP**, **Settings**, **Presenter notes**) with plain, end-user-friendly wording instead of technical filenames and jargon.
+- **Documentation**: Updated `README.md` (added Presenter View and `notes.md` guides, updated live URL to `https://snapshow.ai.studio/`, removed Tech Stack section), `ROADMAP.md`, and `CHANGELOG.md`.
+- **Dynamic Copyright Year**: Replaced hardcoded `2026` with the current year automatically in the settings header and *Help* tab footer.
+
 ## [1.0.0] - 2026-12-27 (Pre-release)
 
 ### Added

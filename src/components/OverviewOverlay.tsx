@@ -16,12 +16,14 @@ interface OverviewOverlayProps {
     openedFromSetup?: boolean;
     videoDurations: Record<string, number>;
     mediaRotations: Record<string, MediaRotation>;
+    mediaCaptions: Record<string, string>;
     favoriteMediaKeys: Set<string>;
     chapterMediaOrders: Record<string, string[]>;
     slideShuffle: SlideShuffleMode;
     captionStripPrefix: boolean;
     onSelectSlide: (index: number) => void;
     onRotateMediaKey: (slideKey: string) => void;
+    onSetMediaCaption: (slideKey: string, text: string) => void;
     onToggleFavoriteKey: (slideKey: string) => void;
     onReorderChapterMedia: (chapterRawName: string, orderedMediaKeys: string[]) => void;
     onResetChapterOrder: (chapterRawName: string) => void;
@@ -36,12 +38,14 @@ export function OverviewOverlay({
     openedFromSetup,
     videoDurations,
     mediaRotations,
+    mediaCaptions,
     favoriteMediaKeys,
     chapterMediaOrders,
     slideShuffle,
     captionStripPrefix,
     onSelectSlide,
     onRotateMediaKey,
+    onSetMediaCaption,
     onToggleFavoriteKey,
     onReorderChapterMedia,
     onResetChapterOrder,
@@ -370,6 +374,7 @@ export function OverviewOverlay({
                                             : undefined
                                     }
                                     rotation={mediaRotations[slide.slideKey] ?? 0}
+                                    caption={mediaCaptions[slide.slideKey] ?? ''}
                                     captionStripPrefix={captionStripPrefix}
                                     scrollRoot={scrollContainer}
                                     onSelect={() => {
@@ -378,6 +383,7 @@ export function OverviewOverlay({
                                     }}
                                     onToggleFavorite={() => onToggleFavoriteKey(slide.slideKey)}
                                     onRotate={() => onRotateMediaKey(slide.slideKey)}
+                                    onSaveCaption={(text) => onSetMediaCaption(slide.slideKey, text)}
                                     onMoveByDelta={(delta) =>
                                         reorderByIndices(mediaPos, mediaPos + delta)
                                     }

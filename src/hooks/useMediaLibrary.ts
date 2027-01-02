@@ -35,6 +35,11 @@ import {
     parseFileList,
 } from '@/utils/mediaLoader';
 import { startMediaMetadataProbing } from '@/utils/mediaProbe';
+import {
+    NotesImportMode,
+    NotesParseResult,
+    parseNotesMarkdown,
+} from '@/utils/notesMarkdown';
 import { parseFolderConfigFile } from '@/utils/storage';
 import { clearThumbCache, startIdleThumbPrewarm } from '@/utils/thumbCache';
 import { buildShowZipBlob, readZipToLibrary } from '@/utils/zipShow';
@@ -74,6 +79,8 @@ export function useMediaLibrary({
     const [favoriteMediaKeys, setFavoriteMediaKeys] = useState<string[]>([]);
     const [mediaRotations, setMediaRotations] = useState<Record<string, MediaRotation>>({});
     const [chapterMediaOrders, setChapterMediaOrders] = useState<Record<string, string[]>>({});
+    const [presenterNotes, setPresenterNotes] = useState<Record<string, string>>({});
+    const [mediaCaptions, setMediaCaptions] = useState<Record<string, string>>({});
     const [audioFiles, setAudioFiles] = useState<AudioTrack[]>([]);
     const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
     const [audioDurations, setAudioDurations] = useState<Record<string, number>>({});
@@ -91,17 +98,38 @@ export function useMediaLibrary({
     const hiddenMediaKeysRef = useRef(hiddenMediaKeys);
     const favoriteMediaKeysRef = useRef(favoriteMediaKeys);
     const chapterMediaOrdersRef = useRef(chapterMediaOrders);
+    const presenterNotesRef = useRef(presenterNotes);
+    const mediaCaptionsRef = useRef(mediaCaptions);
 
     themesRef.current = themes;
     hiddenMediaKeysRef.current = hiddenMediaKeys;
     favoriteMediaKeysRef.current = favoriteMediaKeys;
     chapterMediaOrdersRef.current = chapterMediaOrders;
+    presenterNotesRef.current = presenterNotes;
+    mediaCaptionsRef.current = mediaCaptions;
 
     const hiddenKeySet = useMemo(() => new Set(hiddenMediaKeys), [hiddenMediaKeys]);
     const favoriteKeySet = useMemo(() => new Set(favoriteMediaKeys), [favoriteMediaKeys]);
+    const mainAudioFiles = useMemo(
+        () => audioFiles.filter((track) => !track.themeId),
+        [audioFiles]
+    );
+    const chapterAudioCounts = useMemo(() => {
+        const counts: Record<string, number> = {};
+        for (const track of audioFiles) {
+            if (track.themeId) {
+                counts[track.themeId] = (counts[track.themeId] ?? 0) + 1;
+            }
+        }
+        return counts;
+    }, [audioFiles]);
     const totalAudioDurationSec = useMemo(
-        () => Object.values(audioDurations).reduce((sum, d) => sum + (d > 0 ? d : 0), 0),
-        [audioDurations]
+        () =>
+            mainAudioFiles.reduce((sum, track) => {
+                const dur = audioDurations[track.relativePath || track.name] ?? 0;
+                return sum + (dur > 0 ? dur : 0);
+            }, 0),
+        [mainAudioFiles, audioDurations]
     );
 
     const configSync = useFolderConfigSync({
@@ -128,6 +156,12 @@ export function useMediaLibrary({
         chapterMediaOrders,
         chapterMediaOrdersRef,
         setChapterMediaOrders,
+        presenterNotes,
+        presenterNotesRef,
+        setPresenterNotes,
+        mediaCaptions,
+        mediaCaptionsRef,
+        setMediaCaptions,
     });
     const { setFolderConfigStatus, skipNextAutoSaveRef, applyParsedFolderConfig } = configSync;
 
@@ -177,6 +211,10 @@ export function useMediaLibrary({
             setMediaRotations({});
             setChapterMediaOrders({});
             chapterMediaOrdersRef.current = {};
+            setPresenterNotes({});
+            presenterNotesRef.current = {};
+            setMediaCaptions({});
+            mediaCaptionsRef.current = {};
             setAudioFiles(parsed.audioFiles);
             setVideoDurations({});
             setAudioDurations({});
@@ -197,6 +235,20 @@ export function useMediaLibrary({
 
             if (folderTitle) {
                 commitSettings({ introTitle: folderTitle });
+            }
+
+            if (parsed.notesFile) {
+                parsed.notesFile
+                    .text()
+                    .then((text) => {
+                        if (probeRunIdRef.current !== runId) return;
+                        const result = parseNotesMarkdown(text, parsed.themes);
+                        if (result.matchedCount > 0) {
+                            setPresenterNotes(result.notes);
+                            presenterNotesRef.current = result.notes;
+                        }
+                    })
+                    .catch(() => {});
             }
 
             if (parsed.configFile) {
@@ -481,6 +533,74 @@ export function useMediaLibrary({
         [fmt, langRef, showToast]
     );
 
+    const handleSetPresenterNote = useCallback((slideKey: string, text: string) => {
+        if (!slideKey) return;
+        setPresenterNotes((prev) => {
+            const next = { ...prev };
+            if (text.trim().length === 0) {
+                delete next[slideKey];
+            } else {
+                next[slideKey] = text;
+            }
+            presenterNotesRef.current = next;
+            return next;
+        });
+    }, []);
+
+    const handleSetMediaCaption = useCallback((slideKey: string, text: string) => {
+        if (!slideKey) return;
+        setMediaCaptions((prev) => {
+            const next = { ...prev };
+            const trimmed = text.trim();
+            if (trimmed.length === 0) {
+                delete next[slideKey];
+            } else {
+                next[slideKey] = trimmed;
+            }
+            mediaCaptionsRef.current = next;
+            return next;
+        });
+    }, []);
+
+    const handleImportNotesMarkdown = useCallback(
+        (markdown: string, mode: NotesImportMode): NotesParseResult => {
+            const result = parseNotesMarkdown(markdown, themesRef.current);
+            setPresenterNotes((prev) => {
+                const next = mode === 'replace' ? { ...result.notes } : { ...prev, ...result.notes };
+                presenterNotesRef.current = next;
+                return next;
+            });
+            const t = getMessages(langRef.current).toasts;
+            if (result.matchedCount === 0) {
+                showToast(t.notesImportNone);
+            } else if (result.unmatched.length > 0) {
+                showToast(
+                    fmt(t.notesImportPartial, {
+                        matched: result.matchedCount,
+                        unmatched: result.unmatched.length,
+                    })
+                );
+            } else {
+                showToast(fmt(t.notesImported, { count: result.matchedCount }));
+            }
+            return result;
+        },
+        [fmt, langRef, showToast]
+    );
+
+    const handleImportNotesFile = useCallback(
+        async (file: File, mode: NotesImportMode): Promise<NotesParseResult | null> => {
+            try {
+                const text = await file.text();
+                return handleImportNotesMarkdown(text, mode);
+            } catch {
+                showToast(getMessages(langRef.current).toasts.notesReadError);
+                return null;
+            }
+        },
+        [handleImportNotesMarkdown, langRef, showToast]
+    );
+
     const handleExportZip = useCallback(async () => {
         if (zipBusyRef.current) return;
         const totalMedia = themes.reduce((sum, t) => sum + t.items.length, 0);
@@ -500,6 +620,8 @@ export function useMediaLibrary({
                 favoriteMediaKeys: [...favoriteMediaKeysRef.current],
                 mediaRotations: { ...mediaRotations },
                 chapterMediaOrders: { ...chapterMediaOrdersRef.current },
+                presenterNotes: { ...presenterNotesRef.current },
+                mediaCaptions: { ...mediaCaptionsRef.current },
                 onProgress: (progress) => setZipProgress(progress),
             });
             triggerBlobDownload(result.blob, result.filename, 5000);
@@ -571,7 +693,11 @@ export function useMediaLibrary({
         favoriteMediaKeys,
         mediaRotations,
         chapterMediaOrders,
+        presenterNotes,
+        mediaCaptions,
         audioFiles,
+        mainAudioFiles,
+        chapterAudioCounts,
         videoDurations,
         audioDurations,
         totalAudioDurationSec,
@@ -585,6 +711,8 @@ export function useMediaLibrary({
         hiddenMediaKeysRef,
         favoriteMediaKeysRef,
         chapterMediaOrdersRef,
+        presenterNotesRef,
+        mediaCaptionsRef,
         setHiddenMediaKeys,
         setFavoriteMediaKeys,
         setChapterMediaOrders,
@@ -600,6 +728,11 @@ export function useMediaLibrary({
         handleUnhideMediaKey,
         handleUnhideAllMedia,
         handleRotateMediaKey,
+        handleSetPresenterNote,
+        handleSetMediaCaption,
+        handleImportNotesMarkdown,
+        handleImportNotesFile,
+        handleExportNotes: configSync.handleExportNotes,
         handleExportZip,
         handleExportFolderConfig: configSync.handleExportFolderConfig,
         handleImportFolderConfigFile: configSync.handleImportFolderConfigFile,

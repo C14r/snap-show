@@ -16,6 +16,8 @@ function formatTotalAudioDuration(sec: number): string {
 
 interface AudioTabProps {
     audioTrackCount: number;
+    chapterAudioTrackCount: number;
+    chapterAudioChapterCount: number;
     totalAudioDurationSec: number;
     totalVideos: number;
     settings: PlayerSettings;
@@ -25,6 +27,8 @@ interface AudioTabProps {
 
 export function AudioTab({
     audioTrackCount,
+    chapterAudioTrackCount,
+    chapterAudioChapterCount,
     totalAudioDurationSec,
     totalVideos,
     settings,
@@ -103,9 +107,24 @@ export function AudioTab({
                     </p>
                 </div>
 
-                <p className="text-xs text-[#8e8e98] pt-2 border-t border-[#2a2a30] leading-relaxed">
-                    {m.audio.folderHint}
-                </p>
+                <div className="pt-2 border-t border-[#2a2a30] flex flex-col gap-1.5">
+                    {chapterAudioTrackCount > 0 && (
+                        <p className="text-xs text-[#d4d4dc] tabular-nums leading-relaxed">
+                            {fmt(
+                                chapterAudioChapterCount === 1
+                                    ? m.audio.chapterAudioOne
+                                    : m.audio.chapterAudioMany,
+                                {
+                                    tracks: formatTrackCountForLang(chapterAudioTrackCount, lang),
+                                    count: chapterAudioChapterCount,
+                                }
+                            )}
+                        </p>
+                    )}
+                    <p className="text-xs text-[#8e8e98] leading-relaxed">
+                        {m.audio.folderHint}
+                    </p>
+                </div>
             </section>
 
             <section className="bg-[#1b1b20] border border-[#2a2a30] rounded-xl p-5 flex flex-col gap-4">

@@ -1,4 +1,5 @@
 import {
+    ALT_NOTES_FILENAMES,
     AUDIO_EXTS,
     AUDIO_FOLDER_NAMES,
     AudioTrack,
@@ -54,6 +55,7 @@ export interface ParsedMediaLibrary {
     audioFiles: AudioTrack[];
     blobUrls: string[];
     configFile?: File;
+    notesFile?: File;
 }
 
 export function parseEntryFiles(
@@ -67,6 +69,7 @@ export function parseEntryFiles(
     const audioFiles: AudioTrack[] = [];
     const blobUrls: string[] = [];
     let configFile: File | undefined;
+    let notesFile: File | undefined;
     let rootFolderName = msgs.defaults.selectedFiles;
 
     const allHaveSlash =
@@ -107,7 +110,16 @@ export function parseEntryFiles(
             continue;
         }
 
+        if (!subFolder && ALT_NOTES_FILENAMES.has(file.name.toLowerCase())) {
+            // Prefer notes.md over moderation.md if both exist
+            if (!notesFile || file.name.toLowerCase() === 'notes.md') {
+                notesFile = file;
+            }
+            continue;
+        }
+
         if (AUDIO_EXTS.has(ext)) {
+            const relParts = hasCommonRoot ? parts.slice(1) : parts;
             if (!subFolder || AUDIO_FOLDER_NAMES.has(subFolder.toLowerCase())) {
                 const url = URL.createObjectURL(file);
                 blobUrls.push(url);
@@ -116,6 +128,19 @@ export function parseEntryFiles(
                     url,
                     file,
                     relativePath,
+                });
+            } else if (
+                relParts.length === 2 ||
+                (relParts.length === 3 && AUDIO_FOLDER_NAMES.has(relParts[1].toLowerCase()))
+            ) {
+                const url = URL.createObjectURL(file);
+                blobUrls.push(url);
+                audioFiles.push({
+                    name: stripExtension(file.name),
+                    url,
+                    file,
+                    relativePath,
+                    themeId: subFolder,
                 });
             }
             continue;
@@ -160,7 +185,7 @@ export function parseEntryFiles(
 
     audioFiles.sort((a, b) => collator.compare(a.name, b.name));
 
-    return { rootFolderName, themes, audioFiles, blobUrls, configFile };
+    return { rootFolderName, themes, audioFiles, blobUrls, configFile, notesFile };
 }
 
 export function parseFileList(

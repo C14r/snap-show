@@ -25,6 +25,7 @@ import {
     TitleDesignPreset,
     ZipProgress,
 } from '@/types/player';
+import { NotesImportMode, NotesParseResult } from '@/utils/notesMarkdown';
 import { HelpTabContent } from '@/components/HelpTabContent';
 import { PWAInstallButton } from '@/components/PWAInstallButton';
 import { MediaCheckController } from '@/hooks/useMediaCheck';
@@ -61,6 +62,8 @@ interface SetupDialogProps {
     themes: ThemeGroup[];
     hiddenMediaKeys: string[];
     audioFiles: AudioTrack[];
+    chapterAudioCounts: Record<string, number>;
+    totalAudioCount: number;
     totalAudioDurationSec: number;
     gpsStats: GpsDetectionStats;
     settings: PlayerSettings;
@@ -92,6 +95,9 @@ interface SetupDialogProps {
     onExportZip: () => void;
     onExportFolderConfig: (includeThemes: boolean) => void;
     onImportFolderConfigFile: (file: File) => void;
+    notesCount: number;
+    onExportNotes: () => void;
+    onImportNotesFile: (file: File, mode: NotesImportMode) => Promise<NotesParseResult | null>;
     onFitDurationToMusic: () => void;
 }
 
@@ -107,6 +113,8 @@ export const SetupDialog = memo(function SetupDialog({
     themes,
     hiddenMediaKeys,
     audioFiles,
+    chapterAudioCounts,
+    totalAudioCount,
     totalAudioDurationSec,
     gpsStats,
     settings,
@@ -138,6 +146,9 @@ export const SetupDialog = memo(function SetupDialog({
     onExportZip,
     onExportFolderConfig,
     onImportFolderConfigFile,
+    notesCount,
+    onExportNotes,
+    onImportNotesFile,
     onFitDurationToMusic,
 }: SetupDialogProps) {
     const { lang, setLang, m } = useI18n();
@@ -221,7 +232,7 @@ export const SetupDialog = memo(function SetupDialog({
                                 className="inline-flex items-center gap-1 text-xs text-[#7c7c86] hover:text-[#f97316] transition-colors whitespace-nowrap"
                             >
                                 <GithubLogoIcon size={13} weight="duotone" className="shrink-0" />
-                                <span>© 2026 C14r</span>
+                                <span>© {new Date().getFullYear()} C14r</span>
                             </a>
                         </div>
                         <p className="text-sm text-[#a1a1aa] mt-0.5">
@@ -330,6 +341,7 @@ export const SetupDialog = memo(function SetupDialog({
                             hasWritableFolder={hasWritableFolder}
                             lastSavedFolderName={lastSavedFolderName}
                             themes={themes}
+                            chapterAudioCounts={chapterAudioCounts}
                             totalPhotos={totalPhotos}
                             totalVideos={totalVideos}
                             totalMedia={totalMedia}
@@ -353,6 +365,9 @@ export const SetupDialog = memo(function SetupDialog({
                             onExportZip={onExportZip}
                             onExportFolderConfig={onExportFolderConfig}
                             onImportFolderConfigFile={onImportFolderConfigFile}
+                            notesCount={notesCount}
+                            onExportNotes={onExportNotes}
+                            onImportNotesFile={onImportNotesFile}
                         />
                     )}
 
@@ -379,6 +394,8 @@ export const SetupDialog = memo(function SetupDialog({
                     {activeTab === 'audio' && (
                         <AudioTab
                             audioTrackCount={audioFiles.length}
+                            chapterAudioTrackCount={Math.max(0, totalAudioCount - audioFiles.length)}
+                            chapterAudioChapterCount={Object.keys(chapterAudioCounts).length}
                             totalAudioDurationSec={totalAudioDurationSec}
                             totalVideos={totalVideos}
                             settings={settings}

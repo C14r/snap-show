@@ -5,11 +5,12 @@ import {
     DotsSixVerticalIcon,
     SquaresFourIcon,
 } from '@phosphor-icons/react';
-import { formatMediaCountForLang, useI18n } from '@/i18n';
+import { formatMediaCountForLang, formatTrackCountForLang, useI18n } from '@/i18n';
 import { ThemeGroup } from '@/types/player';
 
 interface ThemeChapterListProps {
     themes: ThemeGroup[];
+    chapterAudioCounts: Record<string, number>;
     onToggleThemeEnabled: (id: string, enabled: boolean) => void;
     onRenameTheme: (id: string, customTitle: string) => void;
     onMoveTheme: (fromIndex: number, toIndex: number) => void;
@@ -18,6 +19,7 @@ interface ThemeChapterListProps {
 
 export function ThemeChapterList({
     themes,
+    chapterAudioCounts,
     onToggleThemeEnabled,
     onRenameTheme,
     onMoveTheme,
@@ -66,6 +68,7 @@ export function ThemeChapterList({
             {themes.map((theme, idx) => {
                 const pCount = theme.items.filter((i) => i.type === 'image').length;
                 const vCount = theme.items.filter((i) => i.type === 'video').length;
+                const aCount = chapterAudioCounts[theme.id] ?? 0;
                 const isDragTarget =
                     dragOverIdx === idx && draggedIdx !== null && draggedIdx !== idx;
 
@@ -107,6 +110,7 @@ export function ThemeChapterList({
 
                         <span className="text-xs text-[#8e8e98] tabular-nums whitespace-nowrap pr-1">
                             {formatMediaCountForLang(pCount, vCount, lang)}
+                            {aCount > 0 ? ` · ${formatTrackCountForLang(aCount, lang)}` : ''}
                         </span>
 
                         <div className="flex items-center gap-0.5 shrink-0">

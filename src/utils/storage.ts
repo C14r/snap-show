@@ -81,6 +81,8 @@ export interface ParsedFolderConfig {
     favoriteMediaKeys?: string[];
     mediaRotations?: Record<string, MediaRotation>;
     chapterMediaOrders?: Record<string, string[]>;
+    presenterNotes?: Record<string, string>;
+    mediaCaptions?: Record<string, string>;
 }
 
 function sanitizeMediaKeyList(raw: unknown): string[] | undefined {
@@ -112,6 +114,35 @@ function sanitizeMediaRotations(raw: unknown): Record<string, MediaRotation> | u
         if (val === 90 || val === 180 || val === 270) {
             out[key] = val;
             count += 1;
+        }
+    }
+    return count > 0 ? out : undefined;
+}
+
+function sanitizePresenterNotes(raw: unknown): Record<string, string> | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const out: Record<string, string> = {};
+    let count = 0;
+    for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+        if (key && typeof val === 'string' && val.trim().length > 0) {
+            out[key] = val;
+            count += 1;
+        }
+    }
+    return count > 0 ? out : undefined;
+}
+
+function sanitizeMediaCaptions(raw: unknown): Record<string, string> | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const out: Record<string, string> = {};
+    let count = 0;
+    for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+        if (key && typeof val === 'string') {
+            const trimmed = val.trim();
+            if (trimmed.length > 0) {
+                out[key] = trimmed;
+                count += 1;
+            }
         }
     }
     return count > 0 ? out : undefined;
@@ -189,11 +220,15 @@ export function buildFolderConfigJson(
     hiddenMediaKeys?: string[],
     mediaRotations?: Record<string, MediaRotation>,
     favoriteMediaKeys?: string[],
-    chapterMediaOrders?: Record<string, string[]>
+    chapterMediaOrders?: Record<string, string[]>,
+    presenterNotes?: Record<string, string>,
+    mediaCaptions?: Record<string, string>
 ): string {
     const cleanRotations = sanitizeMediaRotations(mediaRotations);
     const cleanFavorites = sanitizeMediaKeyList(favoriteMediaKeys);
     const cleanOrders = sanitizeChapterMediaOrders(chapterMediaOrders);
+    const cleanNotes = sanitizePresenterNotes(presenterNotes);
+    const cleanCaptions = sanitizeMediaCaptions(mediaCaptions);
     const payload = {
         app: 'SnapShow',
         version: 1,
@@ -207,6 +242,8 @@ export function buildFolderConfigJson(
             ...(cleanFavorites ? { favoriteMediaKeys: cleanFavorites } : {}),
             ...(cleanRotations ? { mediaRotations: cleanRotations } : {}),
             ...(cleanOrders ? { chapterMediaOrders: cleanOrders } : {}),
+            ...(cleanNotes ? { presenterNotes: cleanNotes } : {}),
+            ...(cleanCaptions ? { mediaCaptions: cleanCaptions } : {}),
         },
     };
 
@@ -220,7 +257,9 @@ export function exportFolderConfigToJson(
     hiddenMediaKeys?: string[],
     mediaRotations?: Record<string, MediaRotation>,
     favoriteMediaKeys?: string[],
-    chapterMediaOrders?: Record<string, string[]>
+    chapterMediaOrders?: Record<string, string[]>,
+    presenterNotes?: Record<string, string>,
+    mediaCaptions?: Record<string, string>
 ): void {
     const json = buildFolderConfigJson(
         settings,
@@ -229,7 +268,9 @@ export function exportFolderConfigToJson(
         hiddenMediaKeys,
         mediaRotations,
         favoriteMediaKeys,
-        chapterMediaOrders
+        chapterMediaOrders,
+        presenterNotes,
+        mediaCaptions
     );
     triggerBlobDownload(new Blob([json], { type: 'application/json' }), FOLDER_CONFIG_FILENAME, 1000);
 }
@@ -258,6 +299,8 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
     const favoriteMediaKeys = sanitizeMediaKeyList(candidate.favoriteMediaKeys);
     const mediaRotations = sanitizeMediaRotations(candidate.mediaRotations);
     const chapterMediaOrders = sanitizeChapterMediaOrders(candidate.chapterMediaOrders);
+    const presenterNotes = sanitizePresenterNotes(candidate.presenterNotes);
+    const mediaCaptions = sanitizeMediaCaptions(candidate.mediaCaptions);
     const name = typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name.trim() : undefined;
 
     if (
@@ -266,7 +309,9 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
         !hiddenMediaKeys &&
         !favoriteMediaKeys &&
         !mediaRotations &&
-        !chapterMediaOrders
+        !chapterMediaOrders &&
+        !presenterNotes &&
+        !mediaCaptions
     ) {
         throw new Error('No valid settings found in snapshow.json');
     }
@@ -279,5 +324,7 @@ export async function parseFolderConfigFile(file: File): Promise<ParsedFolderCon
         favoriteMediaKeys,
         mediaRotations,
         chapterMediaOrders,
+        presenterNotes,
+        mediaCaptions,
     };
 }

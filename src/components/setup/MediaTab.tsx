@@ -2,6 +2,7 @@ import { SquaresFourIcon } from '@phosphor-icons/react';
 import { MediaCheckController } from '@/hooks/useMediaCheck';
 import { formatMediaCountForLang, formatTopicCountForLang, useI18n } from '@/i18n';
 import { PlayerSettings, ThemeGroup, ZipProgress } from '@/types/player';
+import { NotesImportMode, NotesParseResult } from '@/utils/notesMarkdown';
 import { ProgressBar, ToggleRow } from '@/components/ui/FormControls';
 import { MediaCheckSection } from '@/components/setup/MediaCheckSection';
 import { HiddenMediaEntry, HiddenMediaList } from '@/components/setup/media/HiddenMediaList';
@@ -16,6 +17,7 @@ interface MediaTabProps {
     hasWritableFolder: boolean;
     lastSavedFolderName: string | null;
     themes: ThemeGroup[];
+    chapterAudioCounts: Record<string, number>;
     totalPhotos: number;
     totalVideos: number;
     totalMedia: number;
@@ -39,6 +41,9 @@ interface MediaTabProps {
     onExportZip: () => void;
     onExportFolderConfig: (includeThemes: boolean) => void;
     onImportFolderConfigFile: (file: File) => void;
+    notesCount: number;
+    onExportNotes: () => void;
+    onImportNotesFile: (file: File, mode: NotesImportMode) => Promise<NotesParseResult | null>;
 }
 
 export function MediaTab({
@@ -48,6 +53,7 @@ export function MediaTab({
     hasWritableFolder,
     lastSavedFolderName,
     themes,
+    chapterAudioCounts,
     totalPhotos,
     totalVideos,
     totalMedia,
@@ -71,6 +77,9 @@ export function MediaTab({
     onExportZip,
     onExportFolderConfig,
     onImportFolderConfigFile,
+    notesCount,
+    onExportNotes,
+    onImportNotesFile,
 }: MediaTabProps) {
     const { lang, m } = useI18n();
 
@@ -135,6 +144,7 @@ export function MediaTab({
 
                 <ThemeChapterList
                     themes={themes}
+                    chapterAudioCounts={chapterAudioCounts}
                     onToggleThemeEnabled={onToggleThemeEnabled}
                     onRenameTheme={onRenameTheme}
                     onMoveTheme={onMoveTheme}
@@ -154,10 +164,13 @@ export function MediaTab({
                 totalMedia={totalMedia}
                 hasThemes={themes.length > 0}
                 hasWritableFolder={hasWritableFolder}
+                notesCount={notesCount}
                 zipProgress={zipProgress}
                 onExportZip={onExportZip}
                 onExportFolderConfig={onExportFolderConfig}
                 onImportFolderConfigFile={onImportFolderConfigFile}
+                onExportNotes={onExportNotes}
+                onImportNotesFile={onImportNotesFile}
             />
         </div>
     );

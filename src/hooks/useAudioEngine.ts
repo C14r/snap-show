@@ -6,39 +6,101 @@ interface UseAudioEngineOptions {
     isMuted: boolean;
 }
 
+const MAIN_SCOPE = '__main__';
+const CROSSFADE_MS = 650;
+
+interface DeckState {
+    el: HTMLAudioElement;
+    loadedUrl: string;
+    fadeTimer: number | null;
+    analyser: AnalyserNode | null;
+    source: MediaElementAudioSourceNode | null;
+    pendingSeekCleanup: (() => void) | null;
+}
+
+interface ScopePlaylistState {
+    order: number[];
+    pos: number;
+    time: number;
+    shuffleSeed: boolean | null;
+}
+
+function buildOrder(length: number, shuffle: boolean): number[] {
+    const order = Array.from({ length }, (_, i) => i);
+    if (shuffle) {
+        for (let i = order.length - 1; i > 0; i -= 1) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+    }
+    return order;
+}
+
 export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
     const [currentTrackName, setCurrentTrackName] = useState<string>('');
     const [trackPosition, setTrackPosition] = useState<{ current: number; total: number }>({
         current: 0,
         total: 0,
     });
+    const [hasAnyAudio, setHasAnyAudio] = useState<boolean>(false);
 
-    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const decksRef = useRef<[DeckState, DeckState] | null>(null);
+    const activeDeckIdxRef = useRef<0 | 1>(0);
     const audioCtxRef = useRef<AudioContext | null>(null);
-    const analyserRef = useRef<AnalyserNode | null>(null);
-    const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
     const beatRafRef = useRef<number | null>(null);
     const beatTimeoutRef = useRef<number | null>(null);
     const beatResolveRef = useRef<((matched: boolean) => void) | null>(null);
-    const fadeIntervalRef = useRef<number | null>(null);
-    const tracksRef = useRef<AudioTrack[]>([]);
-    const playlistOrderRef = useRef<number[]>([]);
-    const currentPosRef = useRef<number>(0);
+
+    const tracksByScopeRef = useRef<Map<string, AudioTrack[]>>(new Map());
+    const scopeStatesRef = useRef<Map<string, ScopePlaylistState>>(new Map());
+    const activeScopeRef = useRef<string>(MAIN_SCOPE);
+    const desiredThemeIdRef = useRef<string | null>(null);
 
     const settingsRef = useRef<PlayerSettings>(settings);
     const isMutedRef = useRef<boolean>(isMuted);
     const isPlayingRef = useRef<boolean>(false);
     const isDuckedRef = useRef<boolean>(false);
     const pausedByVideoRef = useRef<boolean>(false);
-    const shuffleSeedRef = useRef<boolean | null>(null);
 
     settingsRef.current = settings;
     isMutedRef.current = isMuted;
 
-    const clearFade = useCallback(() => {
-        if (fadeIntervalRef.current !== null) {
-            window.clearInterval(fadeIntervalRef.current);
-            fadeIntervalRef.current = null;
+    const getActiveDeck = useCallback((): DeckState | null => {
+        const decks = decksRef.current;
+        return decks ? decks[activeDeckIdxRef.current] : null;
+    }, []);
+
+    const getScopeTracks = useCallback((scope: string): AudioTrack[] => {
+        return tracksByScopeRef.current.get(scope) ?? [];
+    }, []);
+
+    const getScopeState = useCallback((scope: string): ScopePlaylistState => {
+        let state = scopeStatesRef.current.get(scope);
+        if (!state) {
+            state = { order: [], pos: 0, time: 0, shuffleSeed: null };
+            scopeStatesRef.current.set(scope, state);
+        }
+        return state;
+    }, []);
+
+    const resolveScope = useCallback((themeId: string | null): string => {
+        if (themeId && (tracksByScopeRef.current.get(themeId)?.length ?? 0) > 0) {
+            return themeId;
+        }
+        return MAIN_SCOPE;
+    }, []);
+
+    const clearDeckFade = useCallback((deck: DeckState) => {
+        if (deck.fadeTimer !== null) {
+            window.clearInterval(deck.fadeTimer);
+            deck.fadeTimer = null;
+        }
+    }, []);
+
+    const clearDeckPendingSeek = useCallback((deck: DeckState) => {
+        if (deck.pendingSeekCleanup) {
+            deck.pendingSeekCleanup();
+            deck.pendingSeekCleanup = null;
         }
     }, []);
 
@@ -58,14 +120,12 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
         }
     }, []);
 
-    const ensureAudioAnalyser = useCallback((): AnalyserNode | null => {
-        const audio = audioRef.current;
-        if (!audio) return null;
-        if (analyserRef.current) {
+    const ensureAudioAnalyser = useCallback((deck: DeckState): AnalyserNode | null => {
+        if (deck.analyser) {
             if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
                 audioCtxRef.current.resume().catch(() => {});
             }
-            return analyserRef.current;
+            return deck.analyser;
         }
         try {
             const AudioCtx =
@@ -73,16 +133,18 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
                 (window as unknown as { webkitAudioContext?: typeof AudioContext })
                     .webkitAudioContext;
             if (!AudioCtx) return null;
-            const ctx = new AudioCtx();
-            const source = ctx.createMediaElementSource(audio);
+            const ctx = audioCtxRef.current ?? new AudioCtx();
+            audioCtxRef.current = ctx;
+
+            const source = ctx.createMediaElementSource(deck.el);
             const analyser = ctx.createAnalyser();
             analyser.fftSize = 1024;
             analyser.smoothingTimeConstant = 0.35;
             source.connect(analyser);
             analyser.connect(ctx.destination);
-            audioCtxRef.current = ctx;
-            mediaSourceRef.current = source;
-            analyserRef.current = analyser;
+            deck.source = source;
+            deck.analyser = analyser;
+
             if (ctx.state === 'suspended') {
                 ctx.resume().catch(() => {});
             }
@@ -95,18 +157,19 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
     const waitForNextBeat = useCallback(
         (maxWaitMs = 1200): Promise<boolean> => {
             cancelBeatWait();
-            const audio = audioRef.current;
+            const deck = getActiveDeck();
+            const state = getScopeState(activeScopeRef.current);
             if (
-                !audio ||
-                audio.paused ||
+                !deck ||
+                deck.el.paused ||
                 isMutedRef.current ||
-                playlistOrderRef.current.length === 0 ||
+                state.order.length === 0 ||
                 !settingsRef.current.beatSyncEnabled
             ) {
                 return Promise.resolve(false);
             }
 
-            const analyser = ensureAudioAnalyser();
+            const analyser = ensureAudioAnalyser(deck);
             if (!analyser) {
                 return Promise.resolve(false);
             }
@@ -137,9 +200,11 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
                 beatTimeoutRef.current = window.setTimeout(() => finish(false), maxWaitMs);
 
                 const poll = () => {
+                    const active = getActiveDeck();
                     if (
-                        !audioRef.current ||
-                        audioRef.current.paused ||
+                        !active ||
+                        active !== deck ||
+                        deck.el.paused ||
                         isMutedRef.current ||
                         !settingsRef.current.beatSyncEnabled
                     ) {
@@ -148,7 +213,6 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
                     }
 
                     analyser.getByteFrequencyData(freqData);
-                    // Bins 1..4 (~43–188 Hz at 44.1/48 kHz) capture kick/bass punch
                     const bass = (freqData[1] + freqData[2] + freqData[3] + freqData[4]) / 4;
                     sampleCount += 1;
 
@@ -174,7 +238,7 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
                 beatRafRef.current = window.requestAnimationFrame(poll);
             });
         },
-        [cancelBeatWait, ensureAudioAnalyser]
+        [cancelBeatWait, ensureAudioAnalyser, getActiveDeck, getScopeState]
     );
 
     const getTargetVolume = useCallback(() => {
@@ -187,261 +251,450 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
         return base;
     }, []);
 
-    const fadeTo = useCallback(
-        (targetVol: number, durationMs = 550, pauseWhenDone = false) => {
-            const audio = audioRef.current;
-            if (!audio || playlistOrderRef.current.length === 0) return;
-
-            clearFade();
-            const startVol = audio.volume;
+    const fadeDeckTo = useCallback(
+        (deck: DeckState, targetVol: number, durationMs = 550, pauseWhenDone = false) => {
+            clearDeckFade(deck);
+            const startVol = deck.el.volume;
             const steps = Math.max(1, Math.round(durationMs / 40));
             let step = 0;
 
-            fadeIntervalRef.current = window.setInterval(() => {
+            deck.fadeTimer = window.setInterval(() => {
                 step += 1;
                 const nextVol = startVol + ((targetVol - startVol) * step) / steps;
-                audio.volume = Math.max(0, Math.min(1, nextVol));
+                deck.el.volume = Math.max(0, Math.min(1, nextVol));
                 if (step >= steps) {
-                    clearFade();
-                    audio.volume = Math.max(0, Math.min(1, targetVol));
+                    clearDeckFade(deck);
+                    deck.el.volume = Math.max(0, Math.min(1, targetVol));
                     if (pauseWhenDone) {
-                        audio.pause();
+                        deck.el.pause();
                     }
                 }
             }, 40);
         },
-        [clearFade]
+        [clearDeckFade]
     );
 
-    const playWithFade = useCallback(() => {
-        const audio = audioRef.current;
-        if (!audio || playlistOrderRef.current.length === 0) return;
+    const playDeckWithFade = useCallback(
+        (deck: DeckState, fadeMs = 700) => {
+            clearDeckFade(deck);
+            const target = getTargetVolume();
 
-        clearFade();
-        const target = getTargetVolume();
-
-        if (settingsRef.current.beatSyncEnabled && !isMutedRef.current) {
-            ensureAudioAnalyser();
-        }
-        if (settingsRef.current.audioFade && !isMutedRef.current) {
-            if (audio.paused) {
-                audio.volume = 0;
-                audio.play().catch(() => {});
+            if (settingsRef.current.beatSyncEnabled && !isMutedRef.current) {
+                ensureAudioAnalyser(deck);
             }
-            fadeTo(target, 700, false);
-        } else {
-            audio.volume = target;
-            audio.play().catch(() => {});
-        }
-    }, [clearFade, ensureAudioAnalyser, fadeTo, getTargetVolume]);
+            if (settingsRef.current.audioFade && !isMutedRef.current) {
+                if (deck.el.paused) {
+                    deck.el.volume = 0;
+                    deck.el.play().catch(() => {});
+                }
+                fadeDeckTo(deck, target, fadeMs, false);
+            } else {
+                deck.el.volume = target;
+                deck.el.play().catch(() => {});
+            }
+        },
+        [clearDeckFade, ensureAudioAnalyser, fadeDeckTo, getTargetVolume]
+    );
 
-    const pauseWithFade = useCallback(() => {
-        const audio = audioRef.current;
-        if (!audio || audio.paused) {
-            clearFade();
-            return;
-        }
-
-        clearFade();
-        if (settingsRef.current.audioFade && !isMutedRef.current) {
-            fadeTo(0, 350, true);
-        } else {
-            audio.pause();
-        }
-    }, [clearFade, fadeTo]);
+    const pauseDeckWithFade = useCallback(
+        (deck: DeckState, fadeMs = 350) => {
+            if (deck.el.paused) {
+                clearDeckFade(deck);
+                return;
+            }
+            clearDeckFade(deck);
+            if (settingsRef.current.audioFade && !isMutedRef.current) {
+                fadeDeckTo(deck, 0, fadeMs, true);
+            } else {
+                deck.el.pause();
+            }
+        },
+        [clearDeckFade, fadeDeckTo]
+    );
 
     const pauseImmediate = useCallback(() => {
-        clearFade();
-        const audio = audioRef.current;
-        if (audio) {
-            audio.pause();
+        const decks = decksRef.current;
+        if (decks) {
+            for (const deck of decks) {
+                clearDeckFade(deck);
+                deck.el.pause();
+            }
         }
         isPlayingRef.current = false;
         isDuckedRef.current = false;
         pausedByVideoRef.current = false;
-    }, [clearFade]);
+    }, [clearDeckFade]);
 
     const fadeOutToStop = useCallback(
         (durationMs = 2400) => {
             isPlayingRef.current = false;
             isDuckedRef.current = false;
             pausedByVideoRef.current = false;
-            const audio = audioRef.current;
-            if (!audio || audio.paused) {
-                clearFade();
-                return;
+            const decks = decksRef.current;
+            if (!decks) return;
+            for (const deck of decks) {
+                if (deck.el.paused) {
+                    clearDeckFade(deck);
+                    continue;
+                }
+                if (isMutedRef.current) {
+                    clearDeckFade(deck);
+                    deck.el.pause();
+                } else {
+                    fadeDeckTo(deck, 0, durationMs, true);
+                }
             }
-            if (isMutedRef.current) {
-                clearFade();
-                audio.pause();
-                return;
-            }
-            fadeTo(0, durationMs, true);
         },
-        [clearFade, fadeTo]
+        [clearDeckFade, fadeDeckTo]
     );
 
-    const loadTrack = useCallback(
-        (pos: number, autoPlay: boolean) => {
-            const audio = audioRef.current;
-            const order = playlistOrderRef.current;
-            const tracks = tracksRef.current;
-            if (!audio || order.length === 0) {
-                setCurrentTrackName('');
-                setTrackPosition({ current: 0, total: 0 });
+    const ensureScopeOrder = useCallback(
+        (scope: string, shuffle: boolean, forceRebuild: boolean): ScopePlaylistState => {
+            const tracks = getScopeTracks(scope);
+            const state = getScopeState(scope);
+            if (tracks.length === 0) {
+                state.order = [];
+                state.pos = 0;
+                state.time = 0;
+                state.shuffleSeed = shuffle;
+                return state;
+            }
+            const needsRebuild =
+                forceRebuild ||
+                state.order.length !== tracks.length ||
+                state.shuffleSeed !== shuffle;
+            if (needsRebuild) {
+                state.order = buildOrder(tracks.length, shuffle);
+                state.pos = 0;
+                state.time = 0;
+                state.shuffleSeed = shuffle;
+            }
+            return state;
+        },
+        [getScopeState, getScopeTracks]
+    );
+
+    const loadScopeTrack = useCallback(
+        (
+            deck: DeckState,
+            scope: string,
+            pos: number,
+            startTime: number,
+            autoPlay: boolean,
+            fadeMs = 700
+        ) => {
+            const tracks = getScopeTracks(scope);
+            const state = getScopeState(scope);
+            if (tracks.length === 0 || state.order.length === 0) {
+                if (scope === activeScopeRef.current) {
+                    setCurrentTrackName('');
+                    setTrackPosition({ current: 0, total: 0 });
+                }
                 return;
             }
 
-            const safePos = ((pos % order.length) + order.length) % order.length;
-            currentPosRef.current = safePos;
-            const track = tracks[order[safePos]];
+            const safePos = ((pos % state.order.length) + state.order.length) % state.order.length;
+            state.pos = safePos;
+            state.time = Math.max(0, startTime);
+            const track = tracks[state.order[safePos]];
             if (!track) return;
 
-            audio.src = track.url;
-            setCurrentTrackName(track.name);
-            setTrackPosition({ current: safePos + 1, total: order.length });
+            clearDeckPendingSeek(deck);
+            if (deck.loadedUrl !== track.url) {
+                deck.el.src = track.url;
+                deck.loadedUrl = track.url;
+            }
+
+            if (state.time > 0.05) {
+                const targetTime = state.time;
+                if (deck.el.readyState >= 1) {
+                    try {
+                        deck.el.currentTime = targetTime;
+                    } catch {
+                        // ignore seek errors before duration ready
+                    }
+                } else {
+                    const applySeek = () => {
+                        deck.pendingSeekCleanup = null;
+                        try {
+                            if (
+                                Number.isFinite(deck.el.duration) &&
+                                targetTime < deck.el.duration - 0.25
+                            ) {
+                                deck.el.currentTime = targetTime;
+                            }
+                        } catch {
+                            // ignore
+                        }
+                    };
+                    deck.el.addEventListener('loadedmetadata', applySeek, { once: true });
+                    deck.pendingSeekCleanup = () => {
+                        deck.el.removeEventListener('loadedmetadata', applySeek);
+                    };
+                }
+            } else if (deck.el.readyState >= 1 && deck.el.currentTime > 0.05) {
+                try {
+                    deck.el.currentTime = 0;
+                } catch {
+                    // ignore
+                }
+            }
+
+            if (scope === activeScopeRef.current) {
+                setCurrentTrackName(track.name);
+                setTrackPosition({ current: safePos + 1, total: state.order.length });
+            }
 
             if (autoPlay && isPlayingRef.current && !pausedByVideoRef.current) {
-                playWithFade();
+                playDeckWithFade(deck, fadeMs);
             }
         },
-        [playWithFade]
+        [clearDeckPendingSeek, getScopeState, getScopeTracks, playDeckWithFade]
     );
 
-    // Create persistent Audio element once
+    // Create dual persistent Audio elements once
     useEffect(() => {
-        const audio = new Audio();
-        audio.preload = 'auto';
-        audioRef.current = audio;
+        const makeDeck = (): DeckState => {
+            const el = new Audio();
+            el.preload = 'auto';
+            return {
+                el,
+                loadedUrl: '',
+                fadeTimer: null,
+                analyser: null,
+                source: null,
+                pendingSeekCleanup: null,
+            };
+        };
 
-        const handleEnded = () => {
-            const order = playlistOrderRef.current;
-            if (order.length === 0) return;
+        const deckA = makeDeck();
+        const deckB = makeDeck();
+        const decks: [DeckState, DeckState] = [deckA, deckB];
+        decksRef.current = decks;
 
-            if (currentPosRef.current + 1 < order.length) {
-                loadTrack(currentPosRef.current + 1, true);
+        const makeEndedHandler = (deckIdx: 0 | 1) => () => {
+            if (activeDeckIdxRef.current !== deckIdx) return;
+            const scope = activeScopeRef.current;
+            const state = getScopeState(scope);
+            if (state.order.length === 0) return;
+
+            if (state.pos + 1 < state.order.length) {
+                loadScopeTrack(decks[deckIdx], scope, state.pos + 1, 0, true);
             } else if (settingsRef.current.audioLoop) {
-                loadTrack(0, true);
+                loadScopeTrack(decks[deckIdx], scope, 0, 0, true);
             } else {
+                state.time = 0;
                 setCurrentTrackName('');
             }
         };
 
-        audio.addEventListener('ended', handleEnded);
+        const endedA = makeEndedHandler(0);
+        const endedB = makeEndedHandler(1);
+        deckA.el.addEventListener('ended', endedA);
+        deckB.el.addEventListener('ended', endedB);
 
         return () => {
-            clearFade();
             cancelBeatWait();
-            audio.removeEventListener('ended', handleEnded);
-            audio.pause();
-            audio.src = '';
-            audioRef.current = null;
+            deckA.el.removeEventListener('ended', endedA);
+            deckB.el.removeEventListener('ended', endedB);
+            for (const deck of decks) {
+                clearDeckFade(deck);
+                clearDeckPendingSeek(deck);
+                deck.el.pause();
+                deck.el.src = '';
+                deck.loadedUrl = '';
+            }
+            decksRef.current = null;
             if (audioCtxRef.current) {
                 audioCtxRef.current.close().catch(() => {});
                 audioCtxRef.current = null;
-                analyserRef.current = null;
-                mediaSourceRef.current = null;
             }
         };
-    }, [cancelBeatWait, clearFade, loadTrack]);
+    }, [cancelBeatWait, clearDeckFade, clearDeckPendingSeek, getScopeState, loadScopeTrack]);
 
     // Keep live volume/duck level synced immediately when sliders or mute change
     useEffect(() => {
-        const audio = audioRef.current;
-        if (!audio) return;
-        audio.volume = getTargetVolume();
-    }, [settings.volume, settings.duckLevel, isMuted, getTargetVolume]);
+        const activeDeck = getActiveDeck();
+        if (!activeDeck) return;
+        activeDeck.el.volume = getTargetVolume();
+    }, [settings.volume, settings.duckLevel, isMuted, getActiveDeck, getTargetVolume]);
 
     const setTracks = useCallback(
         (tracks: AudioTrack[]) => {
-            tracksRef.current = tracks;
-            playlistOrderRef.current = tracks.map((_, i) => i);
-            currentPosRef.current = 0;
-            shuffleSeedRef.current = null;
+            const byScope = new Map<string, AudioTrack[]>();
+            for (const track of tracks) {
+                const key = track.themeId ?? MAIN_SCOPE;
+                const bucket = byScope.get(key);
+                if (bucket) bucket.push(track);
+                else byScope.set(key, [track]);
+            }
+
+            tracksByScopeRef.current = byScope;
+            scopeStatesRef.current = new Map();
+            activeScopeRef.current = MAIN_SCOPE;
+            activeDeckIdxRef.current = 0;
+            desiredThemeIdRef.current = null;
             isDuckedRef.current = false;
             pausedByVideoRef.current = false;
+            setHasAnyAudio(tracks.length > 0);
 
-            if (tracks.length > 0) {
-                loadTrack(0, false);
-            } else {
-                if (audioRef.current) {
-                    audioRef.current.pause();
-                    audioRef.current.removeAttribute('src');
+            const decks = decksRef.current;
+            if (decks) {
+                for (const deck of decks) {
+                    clearDeckFade(deck);
+                    clearDeckPendingSeek(deck);
+                    deck.el.pause();
+                    deck.el.removeAttribute('src');
+                    deck.loadedUrl = '';
                 }
+            }
+
+            const mainTracks = byScope.get(MAIN_SCOPE) ?? [];
+            if (mainTracks.length > 0 && decks) {
+                ensureScopeOrder(MAIN_SCOPE, false, true);
+                loadScopeTrack(decks[0], MAIN_SCOPE, 0, 0, false);
+            } else {
                 setCurrentTrackName('');
                 setTrackPosition({ current: 0, total: 0 });
             }
         },
-        [loadTrack]
+        [clearDeckFade, clearDeckPendingSeek, ensureScopeOrder, loadScopeTrack]
     );
 
     const preparePlaylist = useCallback(
         (shuffle: boolean, forceRebuild: boolean) => {
-            const tracks = tracksRef.current;
-            if (tracks.length === 0) {
-                playlistOrderRef.current = [];
+            if (forceRebuild) {
+                scopeStatesRef.current = new Map();
+            }
+            const nextScope = resolveScope(desiredThemeIdRef.current);
+            activeScopeRef.current = nextScope;
+            const tracks = getScopeTracks(nextScope);
+            const activeDeck = getActiveDeck();
+            if (tracks.length === 0 || !activeDeck) {
                 setCurrentTrackName('');
+                setTrackPosition({ current: 0, total: 0 });
                 return;
             }
-
+            const prevState = getScopeState(nextScope);
             const needsRebuild =
                 forceRebuild ||
-                playlistOrderRef.current.length !== tracks.length ||
-                shuffleSeedRef.current !== shuffle;
-
+                prevState.order.length !== tracks.length ||
+                prevState.shuffleSeed !== shuffle;
             if (!needsRebuild) return;
+            ensureScopeOrder(nextScope, shuffle, true);
+            loadScopeTrack(activeDeck, nextScope, 0, 0, false);
+        },
+        [ensureScopeOrder, getActiveDeck, getScopeState, getScopeTracks, loadScopeTrack, resolveScope]
+    );
 
-            const order = tracks.map((_, i) => i);
-            if (shuffle) {
-                for (let i = order.length - 1; i > 0; i -= 1) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [order[i], order[j]] = [order[j], order[i]];
+    const setActiveTheme = useCallback(
+        (themeId: string | null) => {
+            desiredThemeIdRef.current = themeId;
+            const decks = decksRef.current;
+            if (!decks) return;
+
+            const nextScope = resolveScope(themeId);
+            const prevScope = activeScopeRef.current;
+            if (nextScope === prevScope) return;
+
+            const outgoingIdx = activeDeckIdxRef.current;
+            const incomingIdx: 0 | 1 = outgoingIdx === 0 ? 1 : 0;
+            const outgoingDeck = decks[outgoingIdx];
+            const incomingDeck = decks[incomingIdx];
+
+            // Persist outgoing scope playback position so returning resumes seamlessly
+            const prevTracks = getScopeTracks(prevScope);
+            if (prevTracks.length > 0 && outgoingDeck.loadedUrl) {
+                const prevState = getScopeState(prevScope);
+                if (Number.isFinite(outgoingDeck.el.currentTime) && outgoingDeck.el.currentTime > 0) {
+                    prevState.time = outgoingDeck.el.currentTime;
                 }
             }
 
-            playlistOrderRef.current = order;
-            shuffleSeedRef.current = shuffle;
-            loadTrack(0, false);
+            cancelBeatWait();
+
+            if (!outgoingDeck.el.paused) {
+                if (settingsRef.current.audioFade && !isMutedRef.current) {
+                    fadeDeckTo(outgoingDeck, 0, CROSSFADE_MS, true);
+                } else {
+                    clearDeckFade(outgoingDeck);
+                    outgoingDeck.el.pause();
+                }
+            } else {
+                clearDeckFade(outgoingDeck);
+            }
+
+            activeScopeRef.current = nextScope;
+            activeDeckIdxRef.current = incomingIdx;
+
+            const nextTracks = getScopeTracks(nextScope);
+            if (nextTracks.length === 0) {
+                clearDeckFade(incomingDeck);
+                incomingDeck.el.pause();
+                setCurrentTrackName('');
+                setTrackPosition({ current: 0, total: 0 });
+                return;
+            }
+
+            const nextState = ensureScopeOrder(nextScope, settingsRef.current.audioShuffle, false);
+            const shouldAutoPlay = isPlayingRef.current && !pausedByVideoRef.current;
+            loadScopeTrack(
+                incomingDeck,
+                nextScope,
+                nextState.pos,
+                nextState.time,
+                shouldAutoPlay,
+                CROSSFADE_MS
+            );
         },
-        [loadTrack]
+        [
+            cancelBeatWait,
+            clearDeckFade,
+            ensureScopeOrder,
+            fadeDeckTo,
+            getScopeState,
+            getScopeTracks,
+            loadScopeTrack,
+            resolveScope,
+        ]
     );
 
     const setPlaybackState = useCallback(
         (playing: boolean, isCurrentVideo: boolean, mode: VideoAudioMode) => {
             isPlayingRef.current = playing;
-
-            if (playlistOrderRef.current.length === 0) return;
+            const deck = getActiveDeck();
+            const state = getScopeState(activeScopeRef.current);
+            if (!deck || state.order.length === 0) return;
 
             if (playing) {
                 if (isCurrentVideo && mode === 'pause') {
                     pausedByVideoRef.current = true;
                     isDuckedRef.current = false;
-                    pauseWithFade();
+                    pauseDeckWithFade(deck);
                     return;
                 }
                 if (isCurrentVideo && mode === 'duck') {
                     isDuckedRef.current = true;
                     pausedByVideoRef.current = false;
-                    playWithFade();
+                    playDeckWithFade(deck);
                     return;
                 }
                 isDuckedRef.current = false;
                 pausedByVideoRef.current = false;
-                playWithFade();
+                playDeckWithFade(deck);
             } else {
-                pauseWithFade();
+                pauseDeckWithFade(deck);
             }
         },
-        [pauseWithFade, playWithFade]
+        [getActiveDeck, getScopeState, pauseDeckWithFade, playDeckWithFade]
     );
 
     const syncVideoTransition = useCallback(
         (isVideo: boolean, mode: VideoAudioMode, playing: boolean) => {
             isPlayingRef.current = playing;
-            if (playlistOrderRef.current.length === 0) return;
-
-            const audio = audioRef.current;
-            if (!audio) return;
+            const deck = getActiveDeck();
+            const state = getScopeState(activeScopeRef.current);
+            if (!deck || state.order.length === 0) return;
 
             if (isVideo) {
                 if (mode === 'duck') {
@@ -449,31 +702,30 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
                     pausedByVideoRef.current = false;
                     isDuckedRef.current = true;
                     if (playing) {
-                        if (audio.paused || wasPausedByVideo) {
-                            playWithFade();
+                        if (deck.el.paused || wasPausedByVideo) {
+                            playDeckWithFade(deck);
                         } else {
-                            fadeTo(getTargetVolume(), 450, false);
+                            fadeDeckTo(deck, getTargetVolume(), 450, false);
                         }
                     }
                 } else if (mode === 'pause') {
                     isDuckedRef.current = false;
-                    if (!audio.paused) {
+                    if (!deck.el.paused) {
                         pausedByVideoRef.current = true;
-                        pauseWithFade();
+                        pauseDeckWithFade(deck);
                     } else if (playing) {
                         pausedByVideoRef.current = true;
                     }
                 } else {
-                    // mode === 'mute' -> music runs at full volume
                     const hadDuck = isDuckedRef.current;
                     const hadPause = pausedByVideoRef.current;
                     isDuckedRef.current = false;
                     pausedByVideoRef.current = false;
                     if (playing) {
-                        if (hadPause || audio.paused) {
-                            playWithFade();
+                        if (hadPause || deck.el.paused) {
+                            playDeckWithFade(deck);
                         } else if (hadDuck) {
-                            fadeTo(getTargetVolume(), 500, false);
+                            fadeDeckTo(deck, getTargetVolume(), 500, false);
                         }
                     }
                 }
@@ -484,27 +736,29 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
                 isDuckedRef.current = false;
 
                 if (!playing) return;
-                if (hadPause || audio.paused) {
-                    playWithFade();
+                if (hadPause || deck.el.paused) {
+                    playDeckWithFade(deck);
                 } else if (hadDuck) {
-                    fadeTo(getTargetVolume(), 600, false);
+                    fadeDeckTo(deck, getTargetVolume(), 600, false);
                 }
             }
         },
-        [fadeTo, getTargetVolume, pauseWithFade, playWithFade]
+        [fadeDeckTo, getActiveDeck, getScopeState, getTargetVolume, pauseDeckWithFade, playDeckWithFade]
     );
 
     const skipTrack = useCallback(
         (delta = 1): string => {
-            const order = playlistOrderRef.current;
-            const tracks = tracksRef.current;
-            if (order.length === 0) return '';
-            const nextPos = ((currentPosRef.current + delta) % order.length + order.length) % order.length;
+            const scope = activeScopeRef.current;
+            const deck = getActiveDeck();
+            const tracks = getScopeTracks(scope);
+            const state = getScopeState(scope);
+            if (!deck || state.order.length === 0) return '';
+            const nextPos = ((state.pos + delta) % state.order.length + state.order.length) % state.order.length;
             const shouldAutoPlay = isPlayingRef.current && !pausedByVideoRef.current;
-            loadTrack(nextPos, shouldAutoPlay);
-            return tracks[order[nextPos]]?.name ?? '';
+            loadScopeTrack(deck, scope, nextPos, 0, shouldAutoPlay);
+            return tracks[state.order[nextPos]]?.name ?? '';
         },
-        [loadTrack]
+        [getActiveDeck, getScopeState, getScopeTracks, loadScopeTrack]
     );
 
     const trackPositionLabel =
@@ -516,6 +770,7 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
             trackPositionLabel,
             setTracks,
             preparePlaylist,
+            setActiveTheme,
             setPlaybackState,
             syncVideoTransition,
             pauseImmediate,
@@ -524,12 +779,14 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
             waitForNextBeat,
             cancelBeatWait,
             hasAudio: trackPosition.total > 0,
+            hasAnyAudio,
         }),
         [
             currentTrackName,
             trackPositionLabel,
             setTracks,
             preparePlaylist,
+            setActiveTheme,
             setPlaybackState,
             syncVideoTransition,
             pauseImmediate,
@@ -538,6 +795,7 @@ export function useAudioEngine({ settings, isMuted }: UseAudioEngineOptions) {
             waitForNextBeat,
             cancelBeatWait,
             trackPosition.total,
+            hasAnyAudio,
         ]
     );
 }

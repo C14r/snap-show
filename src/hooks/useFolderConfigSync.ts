@@ -3,6 +3,7 @@ import { Lang, getMessages, isSelectedFilesLabel } from '@/i18n';
 import {
     FOLDER_CONFIG_FILENAME,
     MediaRotation,
+    NOTES_FILENAME,
     PlayerSettings,
     ThemeGroup,
 } from '@/types/player';
@@ -12,6 +13,7 @@ import {
     writeConfigToDirectorySilent,
 } from '@/utils/fileSystemAccess';
 import { cleanFolderTitle } from '@/utils/fileUtils';
+import { exportNotesMarkdownFile, serializeNotesMarkdown } from '@/utils/notesMarkdown';
 import { applyThemeOverrides, extractThemeOverrides } from '@/utils/sequenceBuilder';
 import {
     ParsedFolderConfig,
@@ -46,6 +48,12 @@ interface UseFolderConfigSyncOptions {
     chapterMediaOrders: Record<string, string[]>;
     chapterMediaOrdersRef: RefObject<Record<string, string[]>>;
     setChapterMediaOrders: React.Dispatch<React.SetStateAction<Record<string, string[]>>>;
+    presenterNotes: Record<string, string>;
+    presenterNotesRef: RefObject<Record<string, string>>;
+    setPresenterNotes: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+    mediaCaptions: Record<string, string>;
+    mediaCaptionsRef: RefObject<Record<string, string>>;
+    setMediaCaptions: React.Dispatch<React.SetStateAction<Record<string, string>>>;
 }
 
 export function useFolderConfigSync({
@@ -72,6 +80,12 @@ export function useFolderConfigSync({
     chapterMediaOrders,
     chapterMediaOrdersRef,
     setChapterMediaOrders,
+    presenterNotes,
+    presenterNotesRef,
+    setPresenterNotes,
+    mediaCaptions,
+    mediaCaptionsRef,
+    setMediaCaptions,
 }: UseFolderConfigSyncOptions) {
     const [folderConfigStatus, setFolderConfigStatus] = useState<
         'loaded' | 'saved' | 'error' | null
@@ -99,6 +113,10 @@ export function useFolderConfigSync({
                 includeThemes && Object.keys(chapterMediaOrdersRef.current).length > 0
                     ? chapterMediaOrdersRef.current
                     : undefined;
+            const captions =
+                includeThemes && Object.keys(mediaCaptionsRef.current).length > 0
+                    ? mediaCaptionsRef.current
+                    : undefined;
             const fallbackName = getMessages(langRef.current).defaults.folderConfigName;
             return {
                 overrides,
@@ -106,10 +124,20 @@ export function useFolderConfigSync({
                 favList,
                 rotations,
                 orders,
+                captions,
                 name: rootFolderName || fallbackName,
             };
         },
-        [chapterMediaOrdersRef, favoriteMediaKeysRef, hiddenMediaKeysRef, langRef, mediaRotations, rootFolderName, themes]
+        [
+            chapterMediaOrdersRef,
+            favoriteMediaKeysRef,
+            hiddenMediaKeysRef,
+            langRef,
+            mediaCaptionsRef,
+            mediaRotations,
+            rootFolderName,
+            themes,
+        ]
     );
 
     // Auto-save snapshow.json when direct write access is active and autoSaveFolderConfig is enabled
@@ -135,10 +163,20 @@ export function useFolderConfigSync({
                 hiddenMediaKeys.length > 0 ? hiddenMediaKeys : undefined,
                 mediaRotations,
                 favoriteMediaKeys.length > 0 ? favoriteMediaKeys : undefined,
-                Object.keys(chapterMediaOrders).length > 0 ? chapterMediaOrders : undefined
+                Object.keys(chapterMediaOrders).length > 0 ? chapterMediaOrders : undefined,
+                undefined,
+                Object.keys(mediaCaptions).length > 0 ? mediaCaptions : undefined
             );
+            const notesMd = serializeNotesMarkdown({
+                title: settings.introTitle || rootFolderName || fallbackName,
+                themes,
+                notes: presenterNotes,
+            });
             writeConfigToDirectorySilent(handle, FOLDER_CONFIG_FILENAME, json)
-                .then((ok) => {
+                .then(async (ok) => {
+                    if (ok && notesMd.trim().length > 0) {
+                        await writeConfigToDirectorySilent(handle, NOTES_FILENAME, notesMd);
+                    }
                     if (ok) setFolderConfigStatus('saved');
                     else setHasWritableFolder(false);
                 })
@@ -157,6 +195,8 @@ export function useFolderConfigSync({
         favoriteMediaKeys,
         mediaRotations,
         chapterMediaOrders,
+        presenterNotes,
+        mediaCaptions,
         hasWritableFolder,
         rootFolderName,
         langRef,
@@ -200,6 +240,14 @@ export function useFolderConfigSync({
                 setChapterMediaOrders(config.chapterMediaOrders);
                 chapterMediaOrdersRef.current = config.chapterMediaOrders;
             }
+            if (config.presenterNotes && Object.keys(presenterNotesRef.current).length === 0) {
+                setPresenterNotes(config.presenterNotes);
+                presenterNotesRef.current = config.presenterNotes;
+            }
+            if (config.mediaCaptions) {
+                setMediaCaptions(config.mediaCaptions);
+                mediaCaptionsRef.current = config.mediaCaptions;
+            }
 
             const shouldUpdateThemes =
                 !options?.onlyUpdateThemesIfPresent ||
@@ -230,10 +278,14 @@ export function useFolderConfigSync({
             commitSettings,
             favoriteMediaKeysRef,
             hiddenMediaKeysRef,
+            mediaCaptionsRef,
+            presenterNotesRef,
             setChapterMediaOrders,
             setFavoriteMediaKeys,
             setHiddenMediaKeys,
+            setMediaCaptions,
             setMediaRotations,
+            setPresenterNotes,
             setThemes,
             settingsRef,
             themesRef,
@@ -242,7 +294,7 @@ export function useFolderConfigSync({
 
     const handleExportFolderConfig = useCallback(
         async (includeThemes: boolean) => {
-            const { overrides, hiddenList, favList, rotations, orders, name } =
+            const { overrides, hiddenList, favList, rotations, orders, captions, name } =
                 buildCurrentConfigArgs(includeThemes);
             const dirHandle = directoryHandleRef.current;
             const t = getMessages(langRef.current).toasts;
@@ -256,7 +308,9 @@ export function useFolderConfigSync({
                         hiddenList,
                         rotations,
                         favList,
-                        orders
+                        orders,
+                        undefined,
+                        captions
                     );
                     await writeConfigToDirectory(dirHandle, FOLDER_CONFIG_FILENAME, json);
                     setHasWritableFolder(true);
@@ -279,12 +333,42 @@ export function useFolderConfigSync({
                 hiddenList,
                 rotations,
                 favList,
-                orders
+                orders,
+                undefined,
+                captions
             );
             showToast(t.configDownloaded);
         },
         [buildCurrentConfigArgs, directoryHandleRef, langRef, setHasWritableFolder, settingsRef, showToast]
     );
+
+    const handleExportNotes = useCallback(async (): Promise<boolean> => {
+        const msgs = getMessages(langRef.current);
+        const fallbackName = msgs.defaults.presentationFallback;
+        const markdown = serializeNotesMarkdown({
+            title: settingsRef.current.introTitle || rootFolderName || fallbackName,
+            themes: themesRef.current,
+            notes: presenterNotesRef.current,
+        });
+        if (!markdown.trim()) {
+            showToast(msgs.toasts.notesExportEmpty);
+            return false;
+        }
+        const dirHandle = directoryHandleRef.current;
+        if (dirHandle) {
+            try {
+                await writeConfigToDirectory(dirHandle, NOTES_FILENAME, markdown);
+                setHasWritableFolder(true);
+                showToast(msgs.toasts.notesSavedDirect);
+                return true;
+            } catch {
+                // Fall back to download below
+            }
+        }
+        exportNotesMarkdownFile(markdown, NOTES_FILENAME);
+        showToast(msgs.toasts.notesDownloaded);
+        return true;
+    }, [directoryHandleRef, langRef, presenterNotesRef, rootFolderName, setHasWritableFolder, settingsRef, showToast, themesRef]);
 
     const handleImportFolderConfigFile = useCallback(
         async (file: File) => {
@@ -307,6 +391,7 @@ export function useFolderConfigSync({
         skipNextAutoSaveRef,
         applyParsedFolderConfig,
         handleExportFolderConfig,
+        handleExportNotes,
         handleImportFolderConfigFile,
     };
 }

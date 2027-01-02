@@ -1,14 +1,17 @@
-import { DragEvent, RefObject } from 'react';
+import { DragEvent, RefObject, useEffect, useRef, useState } from 'react';
 import {
     ArrowClockwiseIcon,
     CaretLeftIcon,
     CaretRightIcon,
+    CheckIcon,
     FilmStripIcon,
     FlagIcon,
     MapTrifoldIcon,
+    PencilSimpleIcon,
     SparkleIcon,
     StackIcon,
     StarIcon,
+    XIcon,
 } from '@phosphor-icons/react';
 import { MediaRotation, SequenceSlide } from '@/types/player';
 import { formatDistanceKm } from '@/utils/geoUtils';
@@ -36,11 +39,13 @@ interface OverviewSlideCardProps {
     chapterMediaLength: number;
     durationSec?: number;
     rotation: MediaRotation;
+    caption: string;
     captionStripPrefix: boolean;
     scrollRoot: HTMLElement | null;
     onSelect: () => void;
     onToggleFavorite: () => void;
     onRotate: () => void;
+    onSaveCaption: (text: string) => void;
     onMoveByDelta: (delta: -1 | 1) => void;
     onDragStart: (e: DragEvent<HTMLDivElement>) => void;
     onDragOver: (e: DragEvent<HTMLDivElement>) => void;
@@ -61,11 +66,13 @@ export function OverviewSlideCard({
     chapterMediaLength,
     durationSec,
     rotation,
+    caption,
     captionStripPrefix,
     scrollRoot,
     onSelect,
     onToggleFavorite,
     onRotate,
+    onSaveCaption,
     onMoveByDelta,
     onDragStart,
     onDragOver,
@@ -77,20 +84,67 @@ export function OverviewSlideCard({
     const isMedia = slide.type === 'image' || slide.type === 'video';
     const isImage = slide.type === 'image';
     const durationText = slide.type === 'video' ? formatShortDuration(durationSec) : '';
+    const trimmedCaption = caption.trim();
+    const [isEditingCaption, setIsEditingCaption] = useState(false);
+    const [draftCaption, setDraftCaption] = useState(caption);
+    const captionInputRef = useRef<HTMLInputElement | null>(null);
+    const skipBlurSaveRef = useRef(false);
+
+    useEffect(() => {
+        if (!isEditingCaption) {
+            setDraftCaption(caption);
+        }
+    }, [caption, isEditingCaption]);
+
+    useEffect(() => {
+        if (isEditingCaption) {
+            const raf = window.requestAnimationFrame(() => {
+                captionInputRef.current?.focus();
+                captionInputRef.current?.select();
+            });
+            return () => window.cancelAnimationFrame(raf);
+        }
+    }, [isEditingCaption]);
+
+    const commitCaptionEdit = () => {
+        if (skipBlurSaveRef.current) {
+            skipBlurSaveRef.current = false;
+            return;
+        }
+        onSaveCaption(draftCaption);
+        setIsEditingCaption(false);
+    };
+
+    const cancelCaptionEdit = () => {
+        skipBlurSaveRef.current = true;
+        setDraftCaption(caption);
+        setIsEditingCaption(false);
+    };
+
+    const canDragCard = isDraggable && !isEditingCaption;
+    const fallbackLabel = slide.name
+        ? cleanFilenameTitle(slide.name, captionStripPrefix)
+        : slide.type === 'video'
+          ? m.defaults.videoFallback
+          : slide.themeTitle;
 
     return (
         <div
             ref={isActive ? activeCardRef : undefined}
             role="button"
             tabIndex={0}
-            draggable={isDraggable}
-            onDragStart={isDraggable ? onDragStart : undefined}
-            onDragOver={isDraggable ? onDragOver : undefined}
-            onDragLeave={isDraggable ? onDragLeave : undefined}
-            onDrop={isDraggable ? onDrop : undefined}
-            onDragEnd={isDraggable ? onDragEnd : undefined}
-            onClick={onSelect}
+            draggable={canDragCard}
+            onDragStart={canDragCard ? onDragStart : undefined}
+            onDragOver={canDragCard ? onDragOver : undefined}
+            onDragLeave={canDragCard ? onDragLeave : undefined}
+            onDrop={canDragCard ? onDrop : undefined}
+            onDragEnd={canDragCard ? onDragEnd : undefined}
+            onClick={() => {
+                if (isEditingCaption) return;
+                onSelect();
+            }}
             onKeyDown={(e) => {
+                if (isEditingCaption) return;
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     onSelect();
@@ -121,9 +175,7 @@ export function OverviewSlideCard({
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#19191f] px-3 text-center">
                     <FilmStripIcon size={26} weight="duotone" className="text-[#f97316]" />
                     <span className="text-[11px] font-medium text-[#e4e4e7] truncate max-w-full">
-                        {slide.name
-                            ? cleanFilenameTitle(slide.name, captionStripPrefix)
-                            : m.defaults.videoFallback}
+                        {trimmedCaption || fallbackLabel}
                     </span>
                     {durationText && (
                         <span className="text-[10px] text-[#a1a1aa] tabular-nums">
@@ -159,12 +211,64 @@ export function OverviewSlideCard({
                 </div>
             )}
 
-            {slide.type === 'image' && (
+            {isMedia && isEditingCaption && (
+                <div
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    className="absolute inset-x-0 bottom-0 z-20 p-1.5 bg-black/90 border-t border-white/15 flex items-center gap-1"
+                >
+                    <input
+                        ref={captionInputRef}
+                        type="text"
+                        value={draftCaption}
+                        placeholder={m.captions.placeholder}
+                        onChange={(e) => setDraftCaption(e.target.value)}
+                        onBlur={commitCaptionEdit}
+                        onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                commitCaptionEdit();
+                            } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                cancelCaptionEdit();
+                            }
+                        }}
+                        aria-label={m.captions.ariaLabel}
+                        className="flex-1 min-w-0 h-7 px-2 rounded-md bg-[#141416] border border-[#3a3a44] focus:border-[#f97316] focus:outline-none text-[11px] text-white placeholder:text-[#71717a]"
+                    />
+                    <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={commitCaptionEdit}
+                        title={m.captions.saveTitle}
+                        aria-label={m.captions.saveTitle}
+                        className="w-7 h-7 rounded-md bg-[#f97316] text-[#09090b] inline-flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                        <CheckIcon size={13} weight="bold" />
+                    </button>
+                    <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={cancelCaptionEdit}
+                        title={m.common.cancel}
+                        aria-label={m.common.cancel}
+                        className="w-7 h-7 rounded-md bg-[#27272e] text-[#d4d4dc] hover:text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                        <XIcon size={13} weight="bold" />
+                    </button>
+                </div>
+            )}
+
+            {slide.type === 'image' && !isEditingCaption && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 pt-6 pb-1.5 px-2 bg-gradient-to-t from-black/82 via-black/35 to-transparent flex items-end justify-between gap-1">
-                    <span className="text-[11px] text-white/92 truncate">
-                        {slide.name
-                            ? cleanFilenameTitle(slide.name, captionStripPrefix)
-                            : slide.themeTitle}
+                    <span
+                        className={`text-[11px] truncate ${
+                            trimmedCaption ? 'text-white font-medium' : 'text-white/92'
+                        }`}
+                    >
+                        {trimmedCaption || fallbackLabel}
                     </span>
                     <span className="text-[10px] text-white/70 tabular-nums shrink-0">
                         {slide.mediaNumber}
@@ -172,8 +276,26 @@ export function OverviewSlideCard({
                 </div>
             )}
 
-            {isMedia && (
+            {isMedia && !isEditingCaption && (
                 <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            skipBlurSaveRef.current = false;
+                            setDraftCaption(caption);
+                            setIsEditingCaption(true);
+                        }}
+                        title={m.captions.editTitle}
+                        aria-label={m.captions.editTitle}
+                        className={`w-8 h-8 md:w-7 md:h-7 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
+                            trimmedCaption
+                                ? 'bg-[#f97316]/90 text-[#09090b] opacity-100'
+                                : 'bg-black/72 hover:bg-[#f97316] text-white hover:text-[#09090b] opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100'
+                        }`}
+                    >
+                        <PencilSimpleIcon size={14} weight="duotone" />
+                    </button>
                     {isImage && (
                         <button
                             type="button"

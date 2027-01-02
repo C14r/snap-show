@@ -1,10 +1,12 @@
 import { Zip, ZipDeflate, ZipPassThrough, strToU8, unzipSync } from 'fflate';
 import {
+    ALT_NOTES_FILENAMES,
     AUDIO_EXTS,
     AudioTrack,
     FOLDER_CONFIG_FILENAME,
     IMAGE_EXTS,
     MediaRotation,
+    NOTES_FILENAME,
     PlayerSettings,
     ThemeGroup,
     VIDEO_EXTS,
@@ -23,6 +25,7 @@ import {
     extractThemeOverrides,
     parseEntryFiles,
 } from '@/utils/mediaLoader';
+import { serializeNotesMarkdown } from '@/utils/notesMarkdown';
 import { buildFolderConfigJson } from '@/utils/storage';
 import { Lang, isSelectedFilesLabel } from '@/i18n';
 
@@ -34,6 +37,7 @@ function isSupportedZipEntry(rawPath: string): boolean {
     const filename = parts[parts.length - 1];
     if (isIgnoredSystemFile(filename, parts)) return false;
     if (filename.toLowerCase() === FOLDER_CONFIG_FILENAME) return true;
+    if (ALT_NOTES_FILENAMES.has(filename.toLowerCase())) return true;
     const ext = getExtension(filename);
     return IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext) || AUDIO_EXTS.has(ext);
 }
@@ -146,6 +150,8 @@ export interface BuildShowZipParams {
     favoriteMediaKeys: string[];
     mediaRotations: Record<string, MediaRotation>;
     chapterMediaOrders: Record<string, string[]>;
+    presenterNotes?: Record<string, string>;
+    mediaCaptions?: Record<string, string>;
     onProgress?: (progress: ZipProgress) => void;
 }
 
@@ -192,6 +198,8 @@ export async function buildShowZipBlob({
     favoriteMediaKeys,
     mediaRotations,
     chapterMediaOrders,
+    presenterNotes,
+    mediaCaptions,
     onProgress,
 }: BuildShowZipParams): Promise<BuildShowZipResult> {
     const exportRoot = sanitizeZipSegment(
@@ -225,11 +233,14 @@ export async function buildShowZipBlob({
 
     for (const track of audioFiles) {
         if (!track.file) continue;
+        const fallbackAudioPath = track.themeId
+            ? `${exportRoot}/${sanitizeZipSegment(track.themeId, 'Chapter')}/musik/${track.file.name}`
+            : `${exportRoot}/musik/${track.file.name}`;
         const candidatePath = resolveZipCandidatePath(
             track.relativePath,
             exportRoot,
             rootPrefix,
-            `${exportRoot}/musik/${track.file.name}`
+            fallbackAudioPath
         );
         const zipPath = ensureUniqueZipPath(candidatePath, usedPaths);
         exportJobs.push({ file: track.file, zipPath });
@@ -250,7 +261,15 @@ export async function buildShowZipBlob({
     for (const [chapter, keys] of Object.entries(chapterMediaOrders)) {
         mappedOrders[chapter] = keys.map(remapKey);
     }
-
+    const mappedCaptions: Record<string, string> = {};
+    if (mediaCaptions) {
+        for (const [k, v] of Object.entries(mediaCaptions)) {
+            const trimmed = v.trim();
+            if (trimmed.length > 0) {
+                mappedCaptions[remapKey(k)] = trimmed;
+            }
+        }
+    }
     const overrides = themes.length > 0 ? extractThemeOverrides(themes) : undefined;
     const configJson = buildFolderConfigJson(
         { ...settings },
@@ -259,8 +278,16 @@ export async function buildShowZipBlob({
         mappedHidden.length > 0 ? mappedHidden : undefined,
         Object.keys(mappedRotations).length > 0 ? mappedRotations : undefined,
         mappedFavorites.length > 0 ? mappedFavorites : undefined,
-        Object.keys(mappedOrders).length > 0 ? mappedOrders : undefined
+        Object.keys(mappedOrders).length > 0 ? mappedOrders : undefined,
+        undefined,
+        Object.keys(mappedCaptions).length > 0 ? mappedCaptions : undefined
     );
+
+    const notesMarkdown = serializeNotesMarkdown({
+        title: settings.introTitle || exportRoot,
+        themes,
+        notes: presenterNotes ?? {},
+    });
 
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     let streamError: Error | null = null;
@@ -279,6 +306,15 @@ export async function buildShowZipBlob({
     zip.add(configEntry);
     configEntry.push(strToU8(configJson), true);
     if (streamError) throw streamError;
+
+    if (notesMarkdown.trim().length > 0) {
+        const notesEntry = new ZipDeflate(`${exportRoot}/${NOTES_FILENAME}`, { level: 6 });
+        notesEntry.mtime = new Date();
+        zip.add(notesEntry);
+        notesEntry.push(strToU8(notesMarkdown), true);
+        if (streamError) throw streamError;
+    }
+
     done += 1;
     onProgress?.({ mode: 'export', done, total });
 
